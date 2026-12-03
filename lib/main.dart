@@ -48,7 +48,7 @@ class WeekCalendarPage extends StatefulWidget {
 class _WeekCalendarPageState extends State<WeekCalendarPage>
     with WidgetsBindingObserver {
   static const _currentWeekPage = 10000;
-  static const _appVersion = '1.0.4';
+  static const _appVersion = '1.1.0';
 
   late final DateTime _today;
   late final PageController _weekPageController;

@@ -1,0 +1,3 @@
+- test: add pull to refresh test case
+- fix: apply calendar selection and show hidden calendars (#1)
+- feat: add birthdays from cardDav

@@ -1,11 +1,16 @@
 package com.pmk.week_calendar
 
 import android.Manifest
+import android.accounts.Account
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.CalendarContract
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
@@ -49,6 +54,11 @@ class MainActivity : FlutterActivity() {
                 "hasCalendarPermission" -> result.success(hasCalendarPermission())
                 "requestCalendarPermission" -> requestCalendarPermission(result)
                 "getCalendars" -> getCalendars(result)
+                "requestCalendarSync" -> requestCalendarSync(result)
+                "vibrate" -> {
+                    vibrate((call.argument<Int>("milliseconds") ?: 1).toLong())
+                    result.success(null)
+                }
                 "getAppSettings" -> result.success(getAppSettings())
                 "saveAppSettings" -> {
                     saveAppSettings(call.arguments as? Map<*, *>, result)
@@ -283,6 +293,92 @@ class MainActivity : FlutterActivity() {
                     result.error("CALENDAR_QUERY_FAILED", error.message, null)
                 }
             }
+        }
+    }
+
+    private fun requestCalendarSync(result: MethodChannel.Result) {
+        if (!hasCalendarPermission()) {
+            result.error("PERMISSION_DENIED", "Calendar permission is required.", null)
+            return
+        }
+
+        thread(name = "calendar-sync-request") {
+            try {
+                val accounts = mutableSetOf<Account>()
+                contentResolver.query(
+                    CalendarContract.Calendars.CONTENT_URI,
+                    arrayOf(
+                        CalendarContract.Calendars.ACCOUNT_NAME,
+                        CalendarContract.Calendars.ACCOUNT_TYPE,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(0)
+                        val type = cursor.getString(1)
+                        if (!name.isNullOrEmpty() &&
+                            !type.isNullOrEmpty() &&
+                            type != CalendarContract.ACCOUNT_TYPE_LOCAL
+                        ) {
+                            accounts.add(Account(name, type))
+                        }
+                    }
+                }
+
+                val extras = Bundle().apply {
+                    putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                    putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+                }
+                accounts.forEach {
+                    ContentResolver.requestSync(it, CalendarContract.AUTHORITY, extras)
+                }
+
+                // Wait for sync adapters to settle so the reload sees fresh data.
+                // ponytail: polls sync state; a SyncStatusObserver could replace it.
+                Thread.sleep(500)
+                val deadline = System.currentTimeMillis() + 10_000
+                while (System.currentTimeMillis() < deadline &&
+                    accounts.any {
+                        ContentResolver.isSyncActive(it, CalendarContract.AUTHORITY) ||
+                            ContentResolver.isSyncPending(it, CalendarContract.AUTHORITY)
+                    }
+                ) {
+                    Thread.sleep(250)
+                }
+
+                runOnUiThread { result.success(null) }
+            } catch (error: SecurityException) {
+                runOnUiThread {
+                    result.error("PERMISSION_DENIED", error.message, null)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("CALENDAR_SYNC_FAILED", error.message, null)
+                }
+            }
+        }
+    }
+
+    private fun vibrate(milliseconds: Long) {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Vibrator::class.java)
+        }
+        if (vibrator == null || !vibrator.hasVibrator()) {
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(
+                VibrationEffect.createOneShot(milliseconds, VibrationEffect.DEFAULT_AMPLITUDE),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(milliseconds)
         }
     }
 

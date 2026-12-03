@@ -11,6 +11,8 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.defaultAlertOption,
     required this.appVersion,
     required this.loadCalendarAccounts,
+    required this.onRefresh,
+    required this.onRefreshArmed,
     required this.onCalendarEnabledIdsChanged,
     required this.onWeekStartDayChanged,
     required this.onThemePreferenceChanged,
@@ -29,6 +31,8 @@ class _SettingsSideSheet extends StatefulWidget {
   final _AlertOption defaultAlertOption;
   final String appVersion;
   final Future<List<_CalendarAccount>> Function() loadCalendarAccounts;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onRefreshArmed;
   final ValueChanged<Set<String>> onCalendarEnabledIdsChanged;
   final ValueChanged<_WeekStartDay> onWeekStartDayChanged;
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
@@ -41,7 +45,8 @@ class _SettingsSideSheet extends StatefulWidget {
   State<_SettingsSideSheet> createState() => _SettingsSideSheetState();
 }
 
-class _SettingsSideSheetState extends State<_SettingsSideSheet> {
+class _SettingsSideSheetState extends State<_SettingsSideSheet>
+    with SingleTickerProviderStateMixin {
   late List<_CalendarAccount> _calendarAccounts;
   late Set<String> _enabledCalendarIds;
   late _WeekStartDay _weekStartDay;
@@ -52,6 +57,14 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet> {
   var _isCalendarAccountsLoading = false;
   var _horizontalDragDistance = 0.0;
   var _isClosingFromSwipe = false;
+  late final _pullExtent = AnimationController.unbounded(vsync: this);
+  final _listScrollController = ScrollController();
+  int? _pullPointer;
+  var _pullSlop = Offset.zero;
+  var _pullDistance = 0.0;
+  var _isPulling = false;
+  var _isRefreshArmed = false;
+  var _isRefreshing = false;
 
   @override
   void initState() {
@@ -63,6 +76,161 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet> {
     _showEndTimeDisplay = widget.showEndTimeDisplay;
     _showWeekNumberInIcon = widget.showWeekNumberInIcon;
     _defaultAlertOption = widget.defaultAlertOption;
+  }
+
+  @override
+  void dispose() {
+    _pullExtent.dispose();
+    _listScrollController.dispose();
+    super.dispose();
+  }
+
+  double get _refreshThreshold => MediaQuery.sizeOf(context).height * 0.05;
+
+  void _handlePullPointerDown(PointerDownEvent event) {
+    if (_pullPointer != null || _isRefreshing) {
+      return;
+    }
+    _pullPointer = event.pointer;
+    _pullSlop = Offset.zero;
+    _pullDistance = 0;
+  }
+
+  void _handlePullPointerMove(PointerMoveEvent event) {
+    if (event.pointer != _pullPointer) {
+      return;
+    }
+
+    if (!_isPulling) {
+      _pullSlop += event.delta;
+      if (_pullSlop.distance <= kTouchSlop) {
+        return;
+      }
+      final isAtTop =
+          !_listScrollController.hasClients ||
+          _listScrollController.position.pixels <= 0;
+      final isPullingDown =
+          _pullSlop.dy > 0 && _pullSlop.dy.abs() > _pullSlop.dx.abs();
+      if (!isAtTop || !isPullingDown || _isClosingFromSwipe) {
+        _pullPointer = null;
+        return;
+      }
+      _pullExtent.stop();
+      setState(() {
+        _isPulling = true;
+      });
+    }
+
+    final threshold = _refreshThreshold;
+    _pullDistance = (_pullDistance + event.delta.dy).clamp(
+      0.0,
+      double.infinity,
+    );
+    _pullExtent.value = _pullDistance <= threshold
+        ? _pullDistance
+        : threshold + (_pullDistance - threshold) * 0.25;
+
+    final isArmed = _pullDistance >= threshold;
+    if (isArmed != _isRefreshArmed) {
+      setState(() {
+        _isRefreshArmed = isArmed;
+      });
+      if (isArmed) {
+        widget.onRefreshArmed();
+      }
+    }
+  }
+
+  void _handlePullPointerEnd(PointerEvent event) {
+    if (event.pointer != _pullPointer) {
+      return;
+    }
+    _pullPointer = null;
+    if (!_isPulling) {
+      return;
+    }
+
+    final shouldRefresh = _isRefreshArmed;
+    setState(() {
+      _isPulling = false;
+      _isRefreshArmed = false;
+      _isRefreshing = shouldRefresh;
+    });
+    if (shouldRefresh) {
+      unawaited(_refresh());
+    } else {
+      _hidePullIndicator();
+    }
+  }
+
+  Future<void> _refresh() async {
+    unawaited(
+      _pullExtent.animateTo(
+        _refreshThreshold,
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+      ),
+    );
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshing = false;
+        });
+        _hidePullIndicator();
+      }
+    }
+  }
+
+  void _hidePullIndicator() {
+    _pullExtent.animateTo(
+      0,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Widget _buildPullRefreshIndicator(ColorScheme colorScheme) {
+    return AnimatedBuilder(
+      animation: _pullExtent,
+      builder: (context, child) {
+        final extent = _pullExtent.value.clamp(0.0, double.infinity);
+        final progress = (extent / _refreshThreshold).clamp(0.0, 1.0);
+
+        return ClipRect(
+          child: SizedBox(
+            key: const ValueKey('settings-pull-refresh-indicator'),
+            height: extent,
+            child: OverflowBox(
+              minHeight: 0,
+              maxHeight: 40,
+              child: Opacity(
+                opacity: progress,
+                child: _isRefreshing
+                    ? SizedBox.square(
+                        dimension: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: colorScheme.primary,
+                        ),
+                      )
+                    : Transform.rotate(
+                        angle: progress * 2 * 3.141592653589793,
+                        child: Icon(
+                          Icons.refresh,
+                          semanticLabel: 'Pull to refresh calendars',
+                          color: _isRefreshArmed
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -136,118 +304,167 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet> {
                     ),
                   ),
                   const Divider(height: 1),
+                  _buildPullRefreshIndicator(colorScheme),
                   Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      children: [
-                        ListTile(
-                          key: const ValueKey('settings-calendars-item'),
-                          leading: const Icon(Icons.calendar_month),
-                          title: const Text('Calendars'),
-                          subtitle: Text(
-                            '${_enabledCalendarIds.length} selected',
-                            key: const ValueKey('settings-calendars-subtitle'),
-                          ),
-                          trailing: _isCalendarAccountsLoading
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                    child: Listener(
+                      onPointerDown: _handlePullPointerDown,
+                      onPointerMove: _handlePullPointerMove,
+                      onPointerUp: _handlePullPointerEnd,
+                      onPointerCancel: _handlePullPointerEnd,
+                      child:
+                          NotificationListener<OverscrollIndicatorNotification>(
+                            onNotification: (notification) {
+                              if (notification.leading) {
+                                notification.disallowIndicator();
+                              }
+                              return false;
+                            },
+                            child: ListView(
+                              controller: _listScrollController,
+                              physics: _isPulling
+                                  ? const NeverScrollableScrollPhysics()
+                                  : null,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              children: [
+                                ListTile(
+                                  key: const ValueKey(
+                                    'settings-calendars-item',
                                   ),
-                                )
-                              : const Icon(Icons.chevron_right),
-                          onTap: _isCalendarAccountsLoading
-                              ? null
-                              : _showCalendarsBottomSheet,
-                        ),
-                        ListTile(
-                          key: const ValueKey('settings-jump-to-week-item'),
-                          leading: const Icon(Icons.today_outlined),
-                          title: const Text('Jump to week'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () {
-                            widget.onJumpToWeek(context);
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        ListTile(
-                          key: const ValueKey('settings-week-start-item'),
-                          leading: const Icon(Icons.calendar_view_week),
-                          title: const Text('Week starts on'),
-                          subtitle: Text(
-                            _weekStartDay.label,
-                            key: const ValueKey('settings-week-start-subtitle'),
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: _showWeekStartDialog,
-                        ),
-                        ListTile(
-                          key: const ValueKey('settings-theme-item'),
-                          leading: const Icon(Icons.contrast),
-                          title: const Text('Theme'),
-                          subtitle: Text(
-                            _themePreference.label,
-                            key: const ValueKey('settings-theme-subtitle'),
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: _showThemeDialog,
-                        ),
-                        ListTile(
-                          key: const ValueKey('settings-default-alert-item'),
-                          leading: const Icon(Icons.notifications_outlined),
-                          title: const Text('Default alert'),
-                          subtitle: Text(
-                            _defaultAlertOption.label,
-                            key: const ValueKey(
-                              'settings-default-alert-subtitle',
+                                  leading: const Icon(Icons.calendar_month),
+                                  title: const Text('Calendars'),
+                                  subtitle: Text(
+                                    '${_enabledCalendarIds.length} selected',
+                                    key: const ValueKey(
+                                      'settings-calendars-subtitle',
+                                    ),
+                                  ),
+                                  trailing: _isCalendarAccountsLoading
+                                      ? const SizedBox.square(
+                                          dimension: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.chevron_right),
+                                  onTap: _isCalendarAccountsLoading
+                                      ? null
+                                      : _showCalendarsBottomSheet,
+                                ),
+                                ListTile(
+                                  key: const ValueKey(
+                                    'settings-jump-to-week-item',
+                                  ),
+                                  leading: const Icon(Icons.today_outlined),
+                                  title: const Text('Jump to week'),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
+                                    widget.onJumpToWeek(context);
+                                  },
+                                ),
+                                const SizedBox(height: 8),
+                                ListTile(
+                                  key: const ValueKey(
+                                    'settings-week-start-item',
+                                  ),
+                                  leading: const Icon(Icons.calendar_view_week),
+                                  title: const Text('Week starts on'),
+                                  subtitle: Text(
+                                    _weekStartDay.label,
+                                    key: const ValueKey(
+                                      'settings-week-start-subtitle',
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: _showWeekStartDialog,
+                                ),
+                                ListTile(
+                                  key: const ValueKey('settings-theme-item'),
+                                  leading: const Icon(Icons.contrast),
+                                  title: const Text('Theme'),
+                                  subtitle: Text(
+                                    _themePreference.label,
+                                    key: const ValueKey(
+                                      'settings-theme-subtitle',
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: _showThemeDialog,
+                                ),
+                                ListTile(
+                                  key: const ValueKey(
+                                    'settings-default-alert-item',
+                                  ),
+                                  leading: const Icon(
+                                    Icons.notifications_outlined,
+                                  ),
+                                  title: const Text('Default alert'),
+                                  subtitle: Text(
+                                    _defaultAlertOption.label,
+                                    key: const ValueKey(
+                                      'settings-default-alert-subtitle',
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: _showDefaultAlertDialog,
+                                ),
+                                SwitchListTile(
+                                  key: const ValueKey(
+                                    'settings-end-time-display-item',
+                                  ),
+                                  secondary: const Icon(Icons.schedule),
+                                  title: const Text('End time display'),
+                                  value: _showEndTimeDisplay,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _showEndTimeDisplay = value;
+                                    });
+                                    widget.onShowEndTimeDisplayChanged(value);
+                                  },
+                                ),
+                                SwitchListTile(
+                                  key: const ValueKey(
+                                    'settings-week-number-icon-item',
+                                  ),
+                                  secondary: const Icon(
+                                    Icons.calendar_today_outlined,
+                                  ),
+                                  title: const Text('Show week number in icon'),
+                                  value: _showWeekNumberInIcon,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _showWeekNumberInIcon = value;
+                                    });
+                                    widget.onShowWeekNumberInIconChanged(value);
+                                  },
+                                ),
+                                const Divider(height: 32),
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    8,
+                                  ),
+                                  child: Text(
+                                    'About',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          color: colorScheme.primary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                                ListTile(
+                                  key: const ValueKey('settings-version-item'),
+                                  leading: const Icon(Icons.info_outline),
+                                  title: const Text('Version'),
+                                  subtitle: Text(widget.appVersion),
+                                ),
+                              ],
                             ),
                           ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: _showDefaultAlertDialog,
-                        ),
-                        SwitchListTile(
-                          key: const ValueKey('settings-end-time-display-item'),
-                          secondary: const Icon(Icons.schedule),
-                          title: const Text('End time display'),
-                          value: _showEndTimeDisplay,
-                          onChanged: (value) {
-                            setState(() {
-                              _showEndTimeDisplay = value;
-                            });
-                            widget.onShowEndTimeDisplayChanged(value);
-                          },
-                        ),
-                        SwitchListTile(
-                          key: const ValueKey('settings-week-number-icon-item'),
-                          secondary: const Icon(Icons.calendar_today_outlined),
-                          title: const Text('Show week number in icon'),
-                          value: _showWeekNumberInIcon,
-                          onChanged: (value) {
-                            setState(() {
-                              _showWeekNumberInIcon = value;
-                            });
-                            widget.onShowWeekNumberInIconChanged(value);
-                          },
-                        ),
-                        const Divider(height: 32),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          child: Text(
-                            'About',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(
-                                  color: colorScheme.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ),
-                        ListTile(
-                          key: const ValueKey('settings-version-item'),
-                          leading: const Icon(Icons.info_outline),
-                          title: const Text('Version'),
-                          subtitle: Text(widget.appVersion),
-                        ),
-                      ],
                     ),
                   ),
                 ],

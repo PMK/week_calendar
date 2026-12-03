@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -701,6 +702,12 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           defaultAlertOption: _defaultAlertOption,
           appVersion: _appVersion,
           loadCalendarAccounts: _loadCalendarAccountsForSettings,
+          onRefresh: _refreshCalendarData,
+          onRefreshArmed: () {
+            unawaited(
+              _calendarSyncGateway.vibrate(1).catchError((Object _) {}),
+            );
+          },
           onCalendarEnabledIdsChanged: (enabledIds) {
             setState(() {
               _enabledCalendarIds = enabledIds;
@@ -770,6 +777,21 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         );
       },
     );
+  }
+
+  Future<void> _refreshCalendarData() async {
+    try {
+      await _calendarSyncGateway.requestCalendarSync();
+    } catch (_) {
+      // Still reload what the provider already has.
+    }
+    if (!mounted) {
+      return;
+    }
+
+    final preloadKeys = _preloadWeekStarts(_displayedWeekStart).map(_dateKey);
+    _eventsByWeekCache.removeWhere((key, _) => !preloadKeys.contains(key));
+    await _loadDisplayedWeekEvents(forceRefresh: true);
   }
 
   Future<List<_CalendarAccount>> _loadCalendarAccountsForSettings() async {
@@ -1634,6 +1656,16 @@ class _CalendarSyncGateway {
   Future<bool> requestCalendarPermission() async {
     return await _channel.invokeMethod<bool>('requestCalendarPermission') ??
         false;
+  }
+
+  Future<void> requestCalendarSync() async {
+    await _channel.invokeMethod<void>('requestCalendarSync');
+  }
+
+  Future<void> vibrate(int milliseconds) async {
+    await _channel.invokeMethod<void>('vibrate', {
+      'milliseconds': milliseconds,
+    });
   }
 
   Future<List<_CalendarAccount>> getCalendars() async {

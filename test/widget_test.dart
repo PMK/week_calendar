@@ -9,37 +9,7 @@ void main() {
 
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(calendarChannel, (call) async {
-          return switch (call.method) {
-            'isDavx5Installed' => false,
-            'getAppSettings' => <String, Object?>{
-              'weekStartDay': 'monday',
-              'themePreference': 'light',
-              'showEndTimeDisplay': false,
-              'showWeekNumberInIcon': false,
-              'hasEnabledCalendarIds': false,
-              'enabledCalendarIds': <String>[],
-            },
-            'saveAppSettings' => true,
-            'hasCalendarPermission' => true,
-            'requestCalendarPermission' => true,
-            'getCalendars' => <Map<String, Object?>>[
-              {
-                'id': 'google-primary',
-                'accountName': 'me@gmail.com',
-                'accountType': 'com.google',
-                'name': 'Personal',
-                'color': 0xFF2563EB,
-                'enabled': true,
-              },
-            ],
-            'getCalendarEvents' => _mockCalendarEventsForCurrentWeek(),
-            'createCalendarEvent' => 'created-event-id',
-            'updateCalendarEvent' => true,
-            'deleteCalendarEvent' => true,
-            _ => null,
-          };
-        });
+        .setMockMethodCallHandler(calendarChannel, _defaultCalendarHandler());
   });
 
   tearDown(() {
@@ -992,6 +962,77 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('settings-side-sheet')), findsNothing);
+  });
+
+  testWidgets('settings pull to refresh syncs calendars after release', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('settings-calendars-item'))),
+    );
+    await gesture.moveBy(const Offset(0, 20));
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+
+    expect(calls.where((call) => call.method == 'vibrate').single.arguments, {
+      'milliseconds': 1,
+    });
+    expect(calls.any((call) => call.method == 'requestCalendarSync'), isFalse);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(calls.any((call) => call.method == 'requestCalendarSync'), isTrue);
+    expect(
+      tester
+          .getSize(
+            find.byKey(const ValueKey('settings-pull-refresh-indicator')),
+          )
+          .height,
+      0,
+    );
+  });
+
+  testWidgets('settings pull to refresh cancels when dragged back up', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('settings-calendars-item'))),
+    );
+    await gesture.moveBy(const Offset(0, 20));
+    await gesture.moveBy(const Offset(0, 60));
+    await gesture.moveBy(const Offset(0, -60));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(calls.any((call) => call.method == 'requestCalendarSync'), isFalse);
+    expect(find.byKey(const ValueKey('settings-side-sheet')), findsOneWidget);
   });
 
   testWidgets('settings jump to week opens picker and closes settings', (
@@ -1971,5 +2012,39 @@ Map<String, Object?> _repeatingCalendarEventForCurrentWeek() {
     'color': 0xFF2563EB,
     'rrule': 'FREQ=WEEKLY',
     'calendarName': 'Personal',
+  };
+}
+
+Future<Object?> Function(MethodCall) _defaultCalendarHandler() {
+  return (call) async {
+    return switch (call.method) {
+      'isDavx5Installed' => false,
+      'getAppSettings' => <String, Object?>{
+        'weekStartDay': 'monday',
+        'themePreference': 'light',
+        'showEndTimeDisplay': false,
+        'showWeekNumberInIcon': false,
+        'hasEnabledCalendarIds': false,
+        'enabledCalendarIds': <String>[],
+      },
+      'saveAppSettings' => true,
+      'hasCalendarPermission' => true,
+      'requestCalendarPermission' => true,
+      'getCalendars' => <Map<String, Object?>>[
+        {
+          'id': 'google-primary',
+          'accountName': 'me@gmail.com',
+          'accountType': 'com.google',
+          'name': 'Personal',
+          'color': 0xFF2563EB,
+          'enabled': true,
+        },
+      ],
+      'getCalendarEvents' => _mockCalendarEventsForCurrentWeek(),
+      'createCalendarEvent' => 'created-event-id',
+      'updateCalendarEvent' => true,
+      'deleteCalendarEvent' => true,
+      _ => null,
+    };
   };
 }

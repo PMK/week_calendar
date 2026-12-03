@@ -73,6 +73,7 @@
 - Launcher aliases point at `*_adaptive` mipmap XML resources. On Android 8+ these set the Android adaptive-icon background layer to `#333333` and use the transparent PNGs as foregrounds; do not flatten the PNG transparency to change this background.
 - The week-number icon setting calls the app MethodChannel method `setLauncherIcon` so Android enables exactly one launcher alias immediately. Keep alias names aligned with `icon_<week number>` and reset to `.DEFAULT` when disabled.
 - Settings side sheet closes on a left-to-right swipe. Guard the gesture so it only pops the settings route once.
+- Settings list supports pull to refresh: pulling down 5% of screen height reveals a refresh icon and vibrates 1 ms (`vibrate` MethodChannel call). Release while armed calls `requestCalendarSync` (Android `ContentResolver.requestSync` per non-local calendar account, waits up to 10s for sync to settle), then force-reloads visible events. Dragging back above the threshold cancels; the icon animates away.
 - The Calendars bottom sheet refreshes CalendarProvider calendars before opening.
 - Calendar row layout: color dot, calendar name, switch.
 - `Done` saves enabled calendar IDs and closes the sheet.

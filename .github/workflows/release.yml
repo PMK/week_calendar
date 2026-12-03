@@ -138,3 +138,21 @@ jobs:
           commit: ${{ inputs.target_sha }}
           tag: v${{ steps.version.outputs.version_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Go for Zapstore publisher
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Publish release to Zapstore
+        env:
+          SIGN_WITH: ${{ secrets.ZAPSTORE_SIGN_WITH }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGN_WITH" ]]; then
+            echo "::warning::ZAPSTORE_SIGN_WITH secret not set; skipping Zapstore publish."
+            exit 0
+          fi
+          go install github.com/zapstore/zsp/v2/cmd/zsp@v2.1.0
+          "$(go env GOPATH)/bin/zsp" publish

@@ -1,5 +1,6 @@
 name: Week Calendar
 repository: https://github.com/pmk/week_calendar
+match: 'arm64-v8a.*\.apk$'
 description: A calendar app showing the week view with CalDAV, Google Calendar, Samsung Calendar, Outlook/Exchange and DAVx⁵ support and displays the current week number in the icon.
 summary: A calendar app showing the week view
 tags:

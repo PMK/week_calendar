@@ -1334,6 +1334,91 @@ void main() {
     expect(_lastSavedSettings(calls)['showBirthdays'], isFalse);
   });
 
+  testWidgets(
+    'calendar selection filters events and syncs newly selected calendars',
+    (WidgetTester tester) async {
+      // Regression test for GitHub issue #1.
+      final calls = <MethodCall>[];
+      final defaultHandler = _defaultCalendarHandler();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(calendarChannel, (call) async {
+            calls.add(call);
+            return switch (call.method) {
+              'getCalendars' => <Map<String, Object?>>[
+                {
+                  'id': 'google-primary',
+                  'accountName': 'me@gmail.com',
+                  'accountType': 'com.google',
+                  'name': 'Personal',
+                  'color': 0xFF2563EB,
+                  'enabled': true,
+                },
+                {
+                  'id': 'google-work',
+                  'accountName': 'me@gmail.com',
+                  'accountType': 'com.google',
+                  'name': 'Work',
+                  'color': 0xFF16A34A,
+                  'enabled': false,
+                },
+              ],
+              'getCalendarEvents' => [
+                ...(await defaultHandler(call) as List),
+                {
+                  ..._mockCalendarEventsForCurrentWeek().first,
+                  'id': 'work-event',
+                  'calendarId': 'google-work',
+                  'title': 'Work calendar event',
+                },
+              ],
+              _ => await defaultHandler(call),
+            };
+          });
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Provider lunch event'), findsOneWidget);
+      expect(find.text('Work calendar event'), findsNothing);
+
+      Future<void> toggleCalendar(String id) async {
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('settings-calendars-item')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('calendar-switch-$id')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('calendars-done-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Close settings'));
+        await tester.pumpAndSettle();
+      }
+
+      await toggleCalendar('google-work');
+
+      expect(find.text('Work calendar event'), findsOneWidget);
+      expect(
+        calls
+            .where((call) => call.method == 'requestCalendarSync')
+            .single
+            .arguments,
+        {
+          'calendarIds': ['google-work'],
+        },
+      );
+
+      await toggleCalendar('google-primary');
+
+      expect(find.text('Provider lunch event'), findsNothing);
+      expect(find.text('Work calendar event'), findsOneWidget);
+      // Deselecting never asks Android to sync.
+      expect(
+        calls.where((call) => call.method == 'requestCalendarSync'),
+        hasLength(1),
+      );
+    },
+  );
+
   testWidgets('settings jump to week opens picker and closes settings', (
     WidgetTester tester,
   ) async {

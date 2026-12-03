@@ -79,6 +79,8 @@
 - The Calendars bottom sheet refreshes CalendarProvider calendars before opening.
 - Calendar row layout: color dot, calendar name, switch.
 - `Done` saves enabled calendar IDs and closes the sheet.
+- Events are filtered by enabled calendar IDs; changing the selection reloads weeks in place.
+- Newly selected calendars are passed to `requestCalendarSync(calendarIds)`, which sets `VISIBLE = 1` (Android `Instances` queries from apps skip hidden calendars) and `SYNC_EVENTS = 1` (unsynced calendars have no local events), then syncs only accounts that were not syncing. Deselecting never changes Android calendar flags. See GitHub issue #1.
 
 ## Day And Event Sheets
 
@@ -161,7 +163,6 @@ Latest local verification from 2026-05-09:
 ## Future Implementation Direction
 
 - Persist settings instead of storing them only in widget state.
-- Apply enabled calendar IDs to event fetching/filtering.
 - Replace read-only event details/new-event sheet with editable form and validation.
 - Use a stable event model with at least:
   - `id`

@@ -780,10 +780,12 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
             );
           },
           onCalendarEnabledIdsChanged: (enabledIds) {
+            final newlyEnabledIds = enabledIds.difference(_enabledCalendarIds);
             setState(() {
               _enabledCalendarIds = enabledIds;
             });
             _saveSettings();
+            unawaited(_applyCalendarSelection(newlyEnabledIds));
           },
           onWeekStartDayChanged: (weekStartDay) {
             setState(() {
@@ -861,12 +863,36 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
       return;
     }
 
-    final preloadKeys = _preloadWeekStarts(_displayedWeekStart).map(_dateKey);
-    _eventsByWeekCache.removeWhere((key, _) => !preloadKeys.contains(key));
-    await _loadDisplayedWeekEvents(forceRefresh: true);
+    await _reloadAllWeeks();
     if (mounted && _showBirthdays) {
       await _setShowBirthdays(true);
     }
+  }
+
+  /// Shows the new selection right away, then turns on Android syncing for
+  /// newly selected calendars that have no events on the device yet.
+  Future<void> _applyCalendarSelection(Set<String> newlyEnabledIds) async {
+    await _reloadAllWeeks();
+    if (newlyEnabledIds.isEmpty || !mounted) {
+      return;
+    }
+    try {
+      await _calendarSyncGateway.requestCalendarSync(
+        calendarIds: newlyEnabledIds,
+      );
+    } catch (_) {
+      return;
+    }
+    if (mounted) {
+      await _reloadAllWeeks();
+    }
+  }
+
+  /// Reloads visible and adjacent weeks in place and drops other cached weeks.
+  Future<void> _reloadAllWeeks() async {
+    final preloadKeys = _preloadWeekStarts(_displayedWeekStart).map(_dateKey);
+    _eventsByWeekCache.removeWhere((key, _) => !preloadKeys.contains(key));
+    await _loadDisplayedWeekEvents(forceRefresh: true);
   }
 
   Future<List<_CalendarAccount>> _loadCalendarAccountsForSettings() async {
@@ -1429,7 +1455,10 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         }
 
         setState(() {
-          _eventsByWeekCache[weekKey] = _groupEventsByDate(events, weekStart);
+          _eventsByWeekCache[weekKey] = _groupEventsByDate(
+            events.where(_isFromEnabledCalendar).toList(),
+            weekStart,
+          );
         });
       }
       _hideNoCalendarProviderDialog();
@@ -1526,6 +1555,11 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     }
 
     return endDate;
+  }
+
+  bool _isFromEnabledCalendar(_CalendarItem item) {
+    final calendarId = item.calendarId;
+    return calendarId == null || _enabledCalendarIds.contains(calendarId);
   }
 
   Set<String> _defaultEnabledCalendarIds(List<_CalendarAccount> accounts) {
@@ -1733,8 +1767,10 @@ class _CalendarSyncGateway {
         false;
   }
 
-  Future<void> requestCalendarSync() async {
-    await _channel.invokeMethod<void>('requestCalendarSync');
+  Future<void> requestCalendarSync({Set<String>? calendarIds}) async {
+    await _channel.invokeMethod<void>('requestCalendarSync', {
+      if (calendarIds != null) 'calendarIds': calendarIds.toList(),
+    });
   }
 
   Future<List<_Birthday>> getBirthdays() async {

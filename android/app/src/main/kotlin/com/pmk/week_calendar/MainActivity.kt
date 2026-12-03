@@ -72,7 +72,10 @@ class MainActivity : FlutterActivity() {
                 "requestCalendarPermission" -> requestCalendarPermission(result)
                 "getCalendars" -> getCalendars(result)
                 "getBirthdays" -> getBirthdays(result)
-                "requestCalendarSync" -> requestCalendarSync(result)
+                "requestCalendarSync" -> requestCalendarSync(
+                    (call.argument<List<*>>("calendarIds"))?.mapNotNull { it?.toString() },
+                    result,
+                )
                 "vibrate" -> {
                     vibrate((call.argument<Int>("milliseconds") ?: 1).toLong())
                     result.success(null)
@@ -433,7 +436,15 @@ class MainActivity : FlutterActivity() {
         return false
     }
 
-    private fun requestCalendarSync(result: MethodChannel.Result) {
+    /**
+     * Requests a sync and waits for it to settle. Without [calendarIds] every
+     * non-local calendar account syncs. With [calendarIds] (calendars the user
+     * just selected), each one is made VISIBLE = 1, because Instances queries
+     * from apps skip hidden calendars, and SYNC_EVENTS = 1, because unsynced
+     * calendars have no events on the device. Only accounts of calendars that
+     * were not syncing get a sync request.
+     */
+    private fun requestCalendarSync(calendarIds: List<String>?, result: MethodChannel.Result) {
         if (!hasCalendarPermission()) {
             result.error("PERMISSION_DENIED", "Calendar permission is required.", null)
             return
@@ -442,19 +453,45 @@ class MainActivity : FlutterActivity() {
         thread(name = "calendar-sync-request") {
             try {
                 val accounts = mutableSetOf<Account>()
+                val updates = mutableMapOf<Long, ContentValues>()
+                val ids = calendarIds?.mapNotNull { it.toLongOrNull() }
                 contentResolver.query(
                     CalendarContract.Calendars.CONTENT_URI,
                     arrayOf(
+                        CalendarContract.Calendars._ID,
                         CalendarContract.Calendars.ACCOUNT_NAME,
                         CalendarContract.Calendars.ACCOUNT_TYPE,
+                        CalendarContract.Calendars.SYNC_EVENTS,
+                        CalendarContract.Calendars.VISIBLE,
                     ),
                     null,
                     null,
                     null,
                 )?.use { cursor ->
                     while (cursor.moveToNext()) {
-                        val name = cursor.getString(0)
-                        val type = cursor.getString(1)
+                        val id = cursor.getLong(0)
+                        val name = cursor.getString(1)
+                        val type = cursor.getString(2)
+                        val isSynced = cursor.getInt(3) != 0
+                        val isVisible = cursor.getInt(4) != 0
+                        if (ids != null) {
+                            if (id !in ids) {
+                                continue
+                            }
+                            val values = ContentValues()
+                            if (!isVisible) {
+                                values.put(CalendarContract.Calendars.VISIBLE, 1)
+                            }
+                            if (!isSynced) {
+                                values.put(CalendarContract.Calendars.SYNC_EVENTS, 1)
+                            }
+                            if (values.size() > 0) {
+                                updates[id] = values
+                            }
+                            if (isSynced) {
+                                continue
+                            }
+                        }
                         if (!name.isNullOrEmpty() &&
                             !type.isNullOrEmpty() &&
                             type != CalendarContract.ACCOUNT_TYPE_LOCAL
@@ -462,6 +499,19 @@ class MainActivity : FlutterActivity() {
                             accounts.add(Account(name, type))
                         }
                     }
+                }
+
+                updates.forEach { (id, values) ->
+                    contentResolver.update(
+                        ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, id),
+                        values,
+                        null,
+                        null,
+                    )
+                }
+                if (accounts.isEmpty()) {
+                    runOnUiThread { result.success(null) }
+                    return@thread
                 }
 
                 val extras = Bundle().apply {

@@ -1,0 +1,3 @@
+- fix: zapstore release trigger
+- fix(README): download buttons
+- feat: pull to refresh in settings sidebar

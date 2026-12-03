@@ -8,6 +8,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.themePreference,
     required this.showEndTimeDisplay,
     required this.showWeekNumberInIcon,
+    required this.showBirthdays,
     required this.defaultAlertOption,
     required this.appVersion,
     required this.loadCalendarAccounts,
@@ -18,6 +19,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.onThemePreferenceChanged,
     required this.onShowEndTimeDisplayChanged,
     required this.onShowWeekNumberInIconChanged,
+    required this.onShowBirthdaysChanged,
     required this.onDefaultAlertOptionChanged,
     required this.onJumpToWeek,
   });
@@ -28,6 +30,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final _ThemePreference themePreference;
   final bool showEndTimeDisplay;
   final bool showWeekNumberInIcon;
+  final bool showBirthdays;
   final _AlertOption defaultAlertOption;
   final String appVersion;
   final Future<List<_CalendarAccount>> Function() loadCalendarAccounts;
@@ -38,6 +41,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
   final ValueChanged<bool> onShowEndTimeDisplayChanged;
   final ValueChanged<bool> onShowWeekNumberInIconChanged;
+  final Future<bool> Function(bool) onShowBirthdaysChanged;
   final ValueChanged<_AlertOption> onDefaultAlertOptionChanged;
   final ValueChanged<BuildContext> onJumpToWeek;
 
@@ -53,6 +57,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late _ThemePreference _themePreference;
   late bool _showEndTimeDisplay;
   late bool _showWeekNumberInIcon;
+  late bool _showBirthdays;
   late _AlertOption _defaultAlertOption;
   var _isCalendarAccountsLoading = false;
   var _horizontalDragDistance = 0.0;
@@ -75,6 +80,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
     _themePreference = widget.themePreference;
     _showEndTimeDisplay = widget.showEndTimeDisplay;
     _showWeekNumberInIcon = widget.showWeekNumberInIcon;
+    _showBirthdays = widget.showBirthdays;
     _defaultAlertOption = widget.defaultAlertOption;
   }
 
@@ -435,6 +441,26 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                       _showWeekNumberInIcon = value;
                                     });
                                     widget.onShowWeekNumberInIconChanged(value);
+                                  },
+                                ),
+                                SwitchListTile(
+                                  key: const ValueKey(
+                                    'settings-birthdays-item',
+                                  ),
+                                  secondary: const Icon(Icons.cake_outlined),
+                                  title: const Text('Show birthdays'),
+                                  value: _showBirthdays,
+                                  onChanged: (value) async {
+                                    setState(() {
+                                      _showBirthdays = value;
+                                    });
+                                    final isEnabled = await widget
+                                        .onShowBirthdaysChanged(value);
+                                    if (mounted) {
+                                      setState(() {
+                                        _showBirthdays = isEnabled;
+                                      });
+                                    }
                                   },
                                 ),
                                 const Divider(height: 32),

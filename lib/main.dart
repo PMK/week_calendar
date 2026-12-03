@@ -67,6 +67,8 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   var _themePreference = _ThemePreference.light;
   var _showEndTimeDisplay = false;
   var _showWeekNumberInIcon = false;
+  var _showBirthdays = false;
+  var _birthdays = const <_Birthday>[];
   var _defaultAlertOption = _AlertOption.fifteenMinutesBefore;
   var _calendarAccountsForSettings = const <_CalendarAccount>[];
   var _hasLoadedDeviceCalendars = false;
@@ -223,6 +225,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
                         return _WeekGrid(
                           weekStart: weekStart,
                           eventsByDate: _eventsForWeek(weekStart),
+                          birthdays: _birthdays,
                           showEndTimeDisplay: _showEndTimeDisplay,
                           selectedSearchResult: _selectedSearchResult,
                           openDay: _showDayEventsBottomSheet,
@@ -280,6 +283,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         return _DayEventsBottomSheet(
           day: day,
           events: events,
+          birthdays: _birthdaysOn(_birthdays, day),
           openEvent: (item) {
             Navigator.of(context).pop();
             WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -641,6 +645,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _themePreference = settings.themePreference;
         _showEndTimeDisplay = settings.showEndTimeDisplay;
         _showWeekNumberInIcon = settings.showWeekNumberInIcon;
+        _showBirthdays = settings.showBirthdays;
         _defaultAlertOption = settings.defaultAlertOption;
         _themePreferenceNotifier.value = settings.themePreference;
 
@@ -660,8 +665,72 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
 
     if (mounted) {
       unawaited(_syncLauncherIconWithCurrentWeek());
-      _loadDisplayedWeekEvents(requestPermission: true);
+      await _loadDisplayedWeekEvents(requestPermission: true);
     }
+    if (mounted && _showBirthdays) {
+      await _setShowBirthdays(true);
+    }
+  }
+
+  /// Loads birthdays when enabled. Returns the resulting toggle state: on any
+  /// error the toggle is switched off and the error is shown in an alert.
+  Future<bool> _setShowBirthdays(bool enabled) async {
+    if (!enabled) {
+      setState(() {
+        _showBirthdays = false;
+        _birthdays = const [];
+      });
+      _saveSettings();
+      return false;
+    }
+
+    String? errorMessage;
+    var birthdays = const <_Birthday>[];
+    try {
+      birthdays = await _calendarSyncGateway.getBirthdays();
+    } on PlatformException catch (error) {
+      errorMessage = error.message ?? 'Birthdays could not be loaded.';
+    } on MissingPluginException {
+      errorMessage = 'Birthdays are not supported on this device.';
+    } catch (error) {
+      errorMessage = 'Birthdays could not be loaded: $error';
+    }
+
+    if (!mounted) {
+      return false;
+    }
+
+    final isEnabled = errorMessage == null;
+    setState(() {
+      _showBirthdays = isEnabled;
+      _birthdays = birthdays;
+    });
+    _saveSettings();
+
+    if (errorMessage != null) {
+      // Not awaited so the switch flips off behind the alert right away.
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              key: const ValueKey('birthdays-error-dialog'),
+              title: const Text('Birthdays unavailable'),
+              content: Text(errorMessage!),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                  },
+                  child: const Text('OK'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }
+    return isEnabled;
   }
 
   Future<void> _saveSettings() async {
@@ -672,6 +741,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           themePreference: _themePreference,
           showEndTimeDisplay: _showEndTimeDisplay,
           showWeekNumberInIcon: _showWeekNumberInIcon,
+          showBirthdays: _showBirthdays,
           defaultAlertOption: _defaultAlertOption,
           hasEnabledCalendarIds: true,
           enabledCalendarIds: Set<String>.of(_enabledCalendarIds),
@@ -699,6 +769,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           themePreference: _themePreference,
           showEndTimeDisplay: _showEndTimeDisplay,
           showWeekNumberInIcon: _showWeekNumberInIcon,
+          showBirthdays: _showBirthdays,
           defaultAlertOption: _defaultAlertOption,
           appVersion: _appVersion,
           loadCalendarAccounts: _loadCalendarAccountsForSettings,
@@ -750,6 +821,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
             _saveSettings();
             unawaited(_syncLauncherIconWithCurrentWeek());
           },
+          onShowBirthdaysChanged: _setShowBirthdays,
           onDefaultAlertOptionChanged: (defaultAlertOption) {
             setState(() {
               _defaultAlertOption = defaultAlertOption;
@@ -792,6 +864,9 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     final preloadKeys = _preloadWeekStarts(_displayedWeekStart).map(_dateKey);
     _eventsByWeekCache.removeWhere((key, _) => !preloadKeys.contains(key));
     await _loadDisplayedWeekEvents(forceRefresh: true);
+    if (mounted && _showBirthdays) {
+      await _setShowBirthdays(true);
+    }
   }
 
   Future<List<_CalendarAccount>> _loadCalendarAccountsForSettings() async {
@@ -1662,6 +1737,25 @@ class _CalendarSyncGateway {
     await _channel.invokeMethod<void>('requestCalendarSync');
   }
 
+  Future<List<_Birthday>> getBirthdays() async {
+    final rows =
+        await _channel.invokeListMethod<Map<dynamic, dynamic>>(
+          'getBirthdays',
+        ) ??
+        const [];
+
+    return [
+      for (final row in rows)
+        if (row['month'] is int && row['day'] is int)
+          _Birthday(
+            name: row['name']?.toString() ?? '',
+            month: row['month'] as int,
+            day: row['day'] as int,
+            year: row['year'] as int?,
+          ),
+    ];
+  }
+
   Future<void> vibrate(int milliseconds) async {
     await _channel.invokeMethod<void>('vibrate', {
       'milliseconds': milliseconds,
@@ -1914,6 +2008,7 @@ class _SettingsGateway {
       ),
       showEndTimeDisplay: row['showEndTimeDisplay'] == true,
       showWeekNumberInIcon: row['showWeekNumberInIcon'] == true,
+      showBirthdays: row['showBirthdays'] == true,
       defaultAlertOption: _alertOptionFromName(
         row['defaultAlertOption']?.toString(),
       ),
@@ -1931,6 +2026,7 @@ class _SettingsGateway {
       'themePreference': settings.themePreference.name,
       'showEndTimeDisplay': settings.showEndTimeDisplay,
       'showWeekNumberInIcon': settings.showWeekNumberInIcon,
+      'showBirthdays': settings.showBirthdays,
       'defaultAlertOption': settings.defaultAlertOption.name,
       'enabledCalendarIds': settings.enabledCalendarIds.toList(),
     });
@@ -1970,6 +2066,7 @@ class _SavedSettings {
     this.themePreference = _ThemePreference.light,
     this.showEndTimeDisplay = false,
     this.showWeekNumberInIcon = false,
+    this.showBirthdays = false,
     this.defaultAlertOption = _AlertOption.fifteenMinutesBefore,
     this.hasEnabledCalendarIds = false,
     this.enabledCalendarIds = const {},
@@ -1979,6 +2076,7 @@ class _SavedSettings {
   final _ThemePreference themePreference;
   final bool showEndTimeDisplay;
   final bool showWeekNumberInIcon;
+  final bool showBirthdays;
   final _AlertOption defaultAlertOption;
   final bool hasEnabledCalendarIds;
   final Set<String> enabledCalendarIds;

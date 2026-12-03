@@ -39,10 +39,12 @@ class _DayEventsBottomSheet extends StatefulWidget {
     required this.day,
     required this.events,
     required this.openEvent,
+    this.birthdays = const [],
   });
 
   final DateTime day;
   final List<_CalendarItem> events;
+  final List<_Birthday> birthdays;
   final ValueChanged<_CalendarItem> openEvent;
 
   @override
@@ -98,7 +100,7 @@ class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
               ),
               const Divider(height: 1),
               Expanded(
-                child: widget.events.isEmpty
+                child: widget.events.isEmpty && widget.birthdays.isEmpty
                     ? Center(
                         child: Text(
                           'No events',
@@ -108,15 +110,24 @@ class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
                       )
                     : Scrollbar(
                         controller: _scrollController,
-                        thumbVisibility: widget.events.length > 8,
+                        thumbVisibility:
+                            widget.birthdays.length + widget.events.length > 8,
                         child: ListView.separated(
                           controller: _scrollController,
                           padding: const EdgeInsets.all(16),
-                          itemCount: widget.events.length,
+                          itemCount:
+                              widget.birthdays.length + widget.events.length,
                           separatorBuilder: (context, index) {
                             return const SizedBox(height: 8);
                           },
-                          itemBuilder: (context, index) {
+                          itemBuilder: (context, itemIndex) {
+                            if (itemIndex < widget.birthdays.length) {
+                              return _BirthdayRow(
+                                birthday: widget.birthdays[itemIndex],
+                                day: widget.day,
+                              );
+                            }
+                            final index = itemIndex - widget.birthdays.length;
                             final item = widget.events[index];
 
                             return GestureDetector(

@@ -12,6 +12,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.CalendarContract
+import android.provider.ContactsContract
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
@@ -22,10 +23,26 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.concurrent.thread
 
+// Matches YYYY-MM-DD, YYYYMMDD, --MM-DD and dates with a time suffix.
+private val birthdayDateRegex = Regex("""^(?:(\d{4})|--)-?(\d{2})-?(\d{2})""")
+private val syncedContactsAccountKeywords = listOf(
+    "google",
+    "samsung",
+    "outlook",
+    "microsoft",
+    "office",
+    "exchange",
+    "davdroid",
+    "davx5",
+    "bitfire",
+)
+
 class MainActivity : FlutterActivity() {
     private val channelName = "week_calendar/calendar"
     private val calendarPermissionRequestCode = 4021
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private val contactsPermissionRequestCode = 4022
+    private var pendingBirthdaysResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +71,7 @@ class MainActivity : FlutterActivity() {
                 "hasCalendarPermission" -> result.success(hasCalendarPermission())
                 "requestCalendarPermission" -> requestCalendarPermission(result)
                 "getCalendars" -> getCalendars(result)
+                "getBirthdays" -> getBirthdays(result)
                 "requestCalendarSync" -> requestCalendarSync(result)
                 "vibrate" -> {
                     vibrate((call.argument<Int>("milliseconds") ?: 1).toLong())
@@ -108,6 +126,7 @@ class MainActivity : FlutterActivity() {
             "themePreference" to preferences.getString("themePreference", null),
             "showEndTimeDisplay" to preferences.getBoolean("showEndTimeDisplay", false),
             "showWeekNumberInIcon" to preferences.getBoolean("showWeekNumberInIcon", false),
+            "showBirthdays" to preferences.getBoolean("showBirthdays", false),
             "defaultAlertOption" to preferences.getString("defaultAlertOption", null),
             "hasEnabledCalendarIds" to hasEnabledCalendarIds,
             "enabledCalendarIds" to preferences.getStringSet("enabledCalendarIds", emptySet())!!.toList(),
@@ -131,6 +150,7 @@ class MainActivity : FlutterActivity() {
             .putString("themePreference", arguments["themePreference"]?.toString())
             .putBoolean("showEndTimeDisplay", arguments["showEndTimeDisplay"] == true)
             .putBoolean("showWeekNumberInIcon", arguments["showWeekNumberInIcon"] == true)
+            .putBoolean("showBirthdays", arguments["showBirthdays"] == true)
             .putString("defaultAlertOption", arguments["defaultAlertOption"]?.toString())
             .putStringSet("enabledCalendarIds", enabledCalendarIds)
             .apply()
@@ -160,6 +180,23 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == contactsPermissionRequestCode) {
+            val result = pendingBirthdaysResult ?: return
+            pendingBirthdaysResult = null
+            if (grantResults.isNotEmpty() &&
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            ) {
+                queryBirthdays(result)
+            } else {
+                result.error(
+                    "PERMISSION_DENIED",
+                    "Contacts permission is required to show birthdays.",
+                    null,
+                )
+            }
+            return
+        }
 
         if (requestCode != calendarPermissionRequestCode) {
             return
@@ -294,6 +331,106 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    private fun getBirthdays(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            checkSelfPermission(Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            queryBirthdays(result)
+            return
+        }
+
+        if (pendingBirthdaysResult != null) {
+            result.error("PERMISSION_PENDING", "A contacts permission request is already pending.", null)
+            return
+        }
+
+        pendingBirthdaysResult = result
+        requestPermissions(
+            arrayOf(Manifest.permission.READ_CONTACTS),
+            contactsPermissionRequestCode,
+        )
+    }
+
+    private fun queryBirthdays(result: MethodChannel.Result) {
+        thread(name = "birthday-query") {
+            try {
+                if (!hasSyncedContactsAccount()) {
+                    runOnUiThread {
+                        result.error(
+                            "NO_CARDDAV",
+                            "No CardDAV contacts found. Set up contact sync via DAVx5, Google, Samsung or Outlook/Exchange to show birthdays.",
+                            null,
+                        )
+                    }
+                    return@thread
+                }
+
+                val birthdays = linkedMapOf<Long, Map<String, Any?>>()
+                contentResolver.query(
+                    ContactsContract.Data.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.Data.CONTACT_ID,
+                        ContactsContract.Data.DISPLAY_NAME_PRIMARY,
+                        ContactsContract.CommonDataKinds.Event.START_DATE,
+                    ),
+                    "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.CommonDataKinds.Event.TYPE} = ?",
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
+                        ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString(),
+                    ),
+                    null,
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val contactId = cursor.getLong(0)
+                        val name = cursor.getString(1)?.trim().orEmpty()
+                        val date = birthdayDateRegex.find(cursor.getString(2).orEmpty())
+                            ?: continue
+                        if (name.isEmpty() || contactId in birthdays) {
+                            continue
+                        }
+                        // Apple clients store 1604 for birthdays without a year.
+                        val year = date.groupValues[1].toIntOrNull()?.takeIf { it >= 1800 }
+                        birthdays[contactId] = mapOf(
+                            "name" to name,
+                            "year" to year,
+                            "month" to date.groupValues[2].toInt(),
+                            "day" to date.groupValues[3].toInt(),
+                        )
+                    }
+                }
+
+                runOnUiThread { result.success(birthdays.values.toList()) }
+            } catch (error: SecurityException) {
+                runOnUiThread {
+                    result.error("PERMISSION_DENIED", "Contacts permission is required to show birthdays.", null)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("BIRTHDAY_QUERY_FAILED", error.message, null)
+                }
+            }
+        }
+    }
+
+    private fun hasSyncedContactsAccount(): Boolean {
+        contentResolver.query(
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(ContactsContract.RawContacts.ACCOUNT_TYPE),
+            "${ContactsContract.RawContacts.DELETED} = 0",
+            null,
+            null,
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val accountType = cursor.getString(0)?.lowercase() ?: continue
+                if (syncedContactsAccountKeywords.any { it in accountType }) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private fun requestCalendarSync(result: MethodChannel.Result) {

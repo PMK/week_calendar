@@ -4,6 +4,7 @@ class _WeekGrid extends StatelessWidget {
   const _WeekGrid({
     required this.weekStart,
     required this.eventsByDate,
+    required this.birthdays,
     required this.showEndTimeDisplay,
     required this.selectedSearchResult,
     required this.openDay,
@@ -14,6 +15,7 @@ class _WeekGrid extends StatelessWidget {
 
   final DateTime weekStart;
   final Map<String, List<_CalendarItem>> eventsByDate;
+  final List<_Birthday> birthdays;
   final bool showEndTimeDisplay;
   final _SearchResult? selectedSearchResult;
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
@@ -37,6 +39,7 @@ class _WeekGrid extends StatelessWidget {
             child: _DayColumn(
               days: days.take(3).toList(),
               eventsByDate: eventsByDate,
+              birthdays: birthdays,
               showEndTimeDisplay: showEndTimeDisplay,
               selectedSearchResult: selectedSearchResult,
               openDay: openDay,
@@ -49,6 +52,7 @@ class _WeekGrid extends StatelessWidget {
             child: _DayColumn(
               days: days.skip(3).toList(),
               eventsByDate: eventsByDate,
+              birthdays: birthdays,
               showEndTimeDisplay: showEndTimeDisplay,
               selectedSearchResult: selectedSearchResult,
               openDay: openDay,
@@ -85,6 +89,7 @@ class _DayColumn extends StatelessWidget {
   const _DayColumn({
     required this.days,
     required this.eventsByDate,
+    required this.birthdays,
     required this.showEndTimeDisplay,
     required this.selectedSearchResult,
     required this.openDay,
@@ -95,6 +100,7 @@ class _DayColumn extends StatelessWidget {
 
   final List<DateTime> days;
   final Map<String, List<_CalendarItem>> eventsByDate;
+  final List<_Birthday> birthdays;
   final bool showEndTimeDisplay;
   final _SearchResult? selectedSearchResult;
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
@@ -112,6 +118,7 @@ class _DayColumn extends StatelessWidget {
             child: _DayCell(
               day: day,
               events: eventsByDate[_dateKey(day)] ?? const [],
+              birthdays: _birthdaysOn(birthdays, day),
               showEndTimeDisplay: showEndTimeDisplay,
               selectedSearchResult: selectedSearchResult,
               openDay: openDay,
@@ -129,6 +136,7 @@ class _DayCell extends StatelessWidget {
   const _DayCell({
     required this.day,
     required this.events,
+    required this.birthdays,
     required this.showEndTimeDisplay,
     required this.selectedSearchResult,
     required this.openDay,
@@ -139,6 +147,7 @@ class _DayCell extends StatelessWidget {
 
   final DateTime day;
   final List<_CalendarItem> events;
+  final List<_Birthday> birthdays;
   final bool showEndTimeDisplay;
   final _SearchResult? selectedSearchResult;
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
@@ -154,7 +163,7 @@ class _DayCell extends StatelessWidget {
     final backgroundColor = isToday
         ? colorScheme.primaryContainer
         : colorScheme.surface;
-    final hasOverflowEvents = events.length > 3;
+    final hasOverflowEvents = birthdays.length + events.length > 3;
     final transferDateSelected = selectTransferDate;
 
     return GestureDetector(
@@ -240,11 +249,28 @@ class _DayCell extends StatelessWidget {
                         child: ListView.separated(
                           padding: EdgeInsets.zero,
                           physics: const NeverScrollableScrollPhysics(),
-                          itemCount: events.length,
+                          itemCount: birthdays.length + events.length,
                           separatorBuilder: (context, index) {
                             return const SizedBox(height: 6);
                           },
-                          itemBuilder: (context, index) {
+                          itemBuilder: (context, itemIndex) {
+                            if (itemIndex < birthdays.length) {
+                              return GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  if (transferDateSelected != null) {
+                                    transferDateSelected(day);
+                                  } else {
+                                    openDay(day, events);
+                                  }
+                                },
+                                child: _BirthdayRow(
+                                  birthday: birthdays[itemIndex],
+                                  day: day,
+                                ),
+                              );
+                            }
+                            final index = itemIndex - birthdays.length;
                             return GestureDetector(
                               key: ValueKey(
                                 'day-cell-event-${day.weekday}-$index',
@@ -609,4 +635,200 @@ String _shortMonthName(DateTime date) {
     DateTime.december => 'Dec',
     _ => '',
   };
+}
+
+class _Birthday {
+  const _Birthday({
+    required this.name,
+    required this.month,
+    required this.day,
+    this.year,
+  });
+
+  final String name;
+  final int month;
+  final int day;
+  final int? year;
+
+  bool occursOn(DateTime date) {
+    // Feb 29 birthdays show on Feb 28 in non-leap years.
+    final isLeapYear = DateTime(date.year, 2, 29).month == 2;
+    final effectiveDay = month == 2 && day == 29 && !isLeapYear ? 28 : day;
+    return date.month == month &&
+        date.day == effectiveDay &&
+        (ageOn(date) ?? 1) > 0;
+  }
+
+  int? ageOn(DateTime date) {
+    final birthYear = year;
+    return birthYear == null ? null : date.year - birthYear;
+  }
+
+  String labelOn(DateTime date) {
+    final age = ageOn(date);
+    return age == null
+        ? "$name's birthday"
+        : "$name's $age${_ordinalSuffix(age)} birthday";
+  }
+}
+
+String _ordinalSuffix(int number) {
+  if (number % 100 >= 11 && number % 100 <= 13) {
+    return 'th';
+  }
+  return switch (number % 10) {
+    1 => 'st',
+    2 => 'nd',
+    3 => 'rd',
+    _ => 'th',
+  };
+}
+
+List<_Birthday> _birthdaysOn(List<_Birthday> birthdays, DateTime day) {
+  return [
+    for (final birthday in birthdays)
+      if (birthday.occursOn(day)) birthday,
+  ];
+}
+
+class _BirthdayRow extends StatelessWidget {
+  const _BirthdayRow({required this.birthday, required this.day});
+
+  final _Birthday birthday;
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final label = birthday.labelOn(day);
+    final age = birthday.ageOn(day);
+
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: SizedBox(
+        height: _CalendarItemRow.height,
+        child: Row(
+          children: [
+            _BirthdayCakeIcon(
+              age: age,
+              size: _CalendarItemRow.height,
+              color: colorScheme.onSurface,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BirthdayCakeIcon extends StatelessWidget {
+  const _BirthdayCakeIcon({
+    required this.age,
+    required this.size,
+    required this.color,
+  });
+
+  final int? age;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final ageText = age == null || age! > 999 ? null : '$age';
+
+    return SizedBox.square(
+      key: const ValueKey('birthday-cake-icon'),
+      dimension: size,
+      child: CustomPaint(
+        painter: _BirthdayCakePainter(color: color),
+        child: ageText == null
+            ? null
+            : Padding(
+                padding: EdgeInsets.fromLTRB(
+                  size * 0.12,
+                  size * 0.38,
+                  size * 0.12,
+                  size * 0.06,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    ageText,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 9,
+                      height: 1,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+class _BirthdayCakePainter extends CustomPainter {
+  const _BirthdayCakePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.07;
+    final candle = Paint()..color = color;
+    final flame = Paint()..color = const Color(0xFFFF9800);
+
+    // Square cake body.
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        s * 0.06,
+        s * 0.32,
+        s * 0.94,
+        s * 0.96,
+        Radius.circular(s * 0.12),
+      ),
+      stroke,
+    );
+
+    // Three small candles with flames.
+    for (final x in [0.28, 0.5, 0.72]) {
+      canvas.drawRect(
+        Rect.fromLTRB(s * (x - 0.035), s * 0.14, s * (x + 0.035), s * 0.32),
+        candle,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(s * x, s * 0.07),
+          width: s * 0.09,
+          height: s * 0.13,
+        ),
+        flame,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BirthdayCakePainter oldDelegate) {
+    return oldDelegate.color != color;
+  }
 }

@@ -929,15 +929,15 @@ void main() {
       '15 minutes before',
     );
     expect(find.text('Jump to week'), findsOneWidget);
-    expect(find.text('About'), findsOneWidget);
     await tester.drag(
       find.descendant(
         of: find.byKey(const ValueKey('settings-side-sheet')),
         matching: find.byType(ListView),
       ),
-      const Offset(0, -120),
+      const Offset(0, -200),
     );
     await tester.pumpAndSettle();
+    expect(find.text('About'), findsOneWidget);
     expect(find.text('Version'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^\d+\.\d+\.\d+$')), findsOneWidget);
 
@@ -1033,6 +1033,305 @@ void main() {
 
     expect(calls.any((call) => call.method == 'requestCalendarSync'), isFalse);
     expect(find.byKey(const ValueKey('settings-side-sheet')), findsOneWidget);
+  });
+
+  testWidgets('shows birthdays on top of the day cell and day sheet', (
+    WidgetTester tester,
+  ) async {
+    final today = DateTime.now();
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          return switch (call.method) {
+            'getAppSettings' => <String, Object?>{'showBirthdays': true},
+            'getBirthdays' => <Map<String, Object?>>[
+              {
+                'name': 'Ann Lee',
+                'year': today.year - 21,
+                'month': today.month,
+                'day': today.day,
+              },
+              {
+                'name': 'Bob Ray',
+                'year': null,
+                'month': today.month,
+                'day': today.day,
+              },
+            ],
+            _ => await defaultHandler(call),
+          };
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text("Ann Lee's 21st birthday"), findsOneWidget);
+    expect(find.text("Bob Ray's birthday"), findsOneWidget);
+    expect(find.byKey(const ValueKey('birthday-cake-icon')), findsNWidgets(2));
+    expect(find.text('21'), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('day-cell-heading-${today.weekday}')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-events-bottom-sheet')),
+        matching: find.text("Ann Lee's 21st birthday"),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('birthday toggle turns off and alerts when loading fails', (
+    WidgetTester tester,
+  ) async {
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'getBirthdays') {
+            throw PlatformException(
+              code: 'NO_CARDDAV',
+              message: 'No CardDAV contacts found.',
+            );
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('settings-birthdays-item'));
+    await tester.scrollUntilVisible(
+      toggle,
+      100,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('settings-side-sheet')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('birthdays-error-dialog')),
+      findsOneWidget,
+    );
+    expect(find.text('No CardDAV contacts found.'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+  });
+
+  testWidgets('birthdays show ordinals above events and count to overflow', (
+    WidgetTester tester,
+  ) async {
+    final wednesday = _startOfWeek(DateTime.now()).add(const Duration(days: 2));
+    Map<String, Object?> birthday(String name, int? age) => {
+      'name': name,
+      'year': age == null ? null : wednesday.year - age,
+      'month': wednesday.month,
+      'day': wednesday.day,
+    };
+    _mockBirthdays(calendarChannel, [
+      birthday('A One', 1),
+      birthday('B Two', 2),
+      birthday('C Three', 3),
+      birthday('D Eleven', 11),
+      birthday('E Twelve', 12),
+      birthday('F Thirteen', 13),
+      birthday('G TwentyTwo', 22),
+      birthday('H TwentyThree', 23),
+      birthday('I Hundred', 101),
+      birthday('J Thousand', 1000),
+      birthday('K NoYear', null),
+      birthday('L Unborn', 0),
+      birthday('M Future', -5),
+    ]);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    final cell = find.byKey(const ValueKey('day-cell-3'));
+    expect(
+      find.descendant(
+        of: cell,
+        matching: find.byKey(const ValueKey('day-cell-gradient-3')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cell, matching: find.text("A One's 1st birthday")),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('day-cell-heading-3')));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byKey(const ValueKey('day-events-bottom-sheet'));
+    for (final label in [
+      "A One's 1st birthday",
+      "B Two's 2nd birthday",
+      "C Three's 3rd birthday",
+      "D Eleven's 11th birthday",
+      "E Twelve's 12th birthday",
+      "F Thirteen's 13th birthday",
+      "G TwentyTwo's 22nd birthday",
+      "H TwentyThree's 23rd birthday",
+      "I Hundred's 101st birthday",
+      "J Thousand's 1000th birthday",
+      "K NoYear's birthday",
+    ]) {
+      expect(
+        find.descendant(of: sheet, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    expect(find.textContaining('Unborn'), findsNothing);
+    expect(find.textContaining('Future'), findsNothing);
+    // Age is drawn inside the cake for up to 3 digits only.
+    expect(find.descendant(of: sheet, matching: find.text('101')), findsOne);
+    expect(
+      find.descendant(of: sheet, matching: find.text('1000')),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(find.text("K NoYear's birthday").last).dy,
+      lessThan(tester.getTopLeft(find.text('Provider lunch event').last).dy),
+    );
+  });
+
+  testWidgets('Feb 29 birthdays show on Feb 28 in non-leap years', (
+    WidgetTester tester,
+  ) async {
+    final now = DateTime.now();
+    var targetYear = now.month > 2 || (now.month == 2 && now.day > 28)
+        ? now.year + 1
+        : now.year;
+    while (DateTime(targetYear, 2, 29).month == 2) {
+      targetYear++;
+    }
+    final feb28 = DateTime(targetYear, 2, 28);
+    _mockBirthdays(calendarChannel, [
+      {'name': 'Leap Kid', 'year': 2000, 'month': 2, 'day': 29},
+    ]);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-jump-to-week-item')));
+    await tester.pumpAndSettle();
+    final monthsAhead = (targetYear - now.year) * 12 + 2 - now.month;
+    for (var i = 0; i < monthsAhead; i++) {
+      await tester.tap(find.byKey(const ValueKey('week-picker-next-month')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(
+      find.byKey(ValueKey('week-picker-week-${_dateKey(_startOfWeek(feb28))}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('week-picker-select-button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('day-cell-${feb28.weekday}')),
+        matching: find.text("Leap Kid's ${targetYear - 2000}th birthday"),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('birthday toggle loads, saves, refreshes and turns off', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final today = DateTime.now();
+    _mockBirthdays(calendarChannel, [
+      {
+        'name': 'Ann Lee',
+        'year': today.year - 30,
+        'month': today.month,
+        'day': today.day,
+      },
+    ], calls: calls);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(calls.any((call) => call.method == 'getBirthdays'), isFalse);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('settings-birthdays-item'));
+    final settingsList = find.descendant(
+      of: find.byKey(const ValueKey('settings-side-sheet')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(toggle, 100, scrollable: settingsList);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(_lastSavedSettings(calls)['showBirthdays'], isTrue);
+
+    // Pull to refresh reloads birthdays too.
+    await tester.drag(settingsList, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('settings-calendars-item'))),
+    );
+    await gesture.moveBy(const Offset(0, 20));
+    await gesture.moveBy(const Offset(0, 60));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(calls.where((call) => call.method == 'getBirthdays'), hasLength(2));
+
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+    expect(find.text("Ann Lee's 30th birthday"), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(toggle, 100, scrollable: settingsList);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(_lastSavedSettings(calls)['showBirthdays'], isFalse);
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+    expect(find.text("Ann Lee's 30th birthday"), findsNothing);
+  });
+
+  testWidgets('saved birthday setting that fails on startup is turned off', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          return switch (call.method) {
+            'getAppSettings' => <String, Object?>{'showBirthdays': true},
+            'getBirthdays' => throw PlatformException(
+              code: 'PERMISSION_DENIED',
+              message: 'Contacts permission is required to show birthdays.',
+            ),
+            _ => await defaultHandler(call),
+          };
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Contacts permission is required to show birthdays.'),
+      findsOneWidget,
+    );
+    expect(_lastSavedSettings(calls)['showBirthdays'], isFalse);
   });
 
   testWidgets('settings jump to week opens picker and closes settings', (
@@ -2047,4 +2346,28 @@ Future<Object?> Function(MethodCall) _defaultCalendarHandler() {
       _ => null,
     };
   };
+}
+
+void _mockBirthdays(
+  MethodChannel channel,
+  List<Map<String, Object?>> birthdays, {
+  List<MethodCall>? calls,
+}) {
+  final defaultHandler = _defaultCalendarHandler();
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, (call) async {
+        calls?.add(call);
+        if (call.method == 'getBirthdays') {
+          return birthdays;
+        }
+        if (call.method == 'getAppSettings' && calls == null) {
+          return <String, Object?>{'showBirthdays': true};
+        }
+        return defaultHandler(call);
+      });
+}
+
+Map<dynamic, dynamic> _lastSavedSettings(List<MethodCall> calls) {
+  return calls.lastWhere((call) => call.method == 'saveAppSettings').arguments
+      as Map<dynamic, dynamic>;
 }

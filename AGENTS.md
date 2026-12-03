@@ -34,6 +34,7 @@
   - All-day calendar item rows have background color across the whole row and show only the title, not an `All day` label.
   - Calendar item text on colored backgrounds is white or black based on background luminance for contrast.
   - Multi-day events repeat in each visible day cell. On continued days, including the first visible day if the event started before this week, prepend the `keyboard_return`/enter icon.
+  - Birthdays render above events in day cells and the day sheet: no background, a full-row-height custom square cake icon (3 candles, age inside, max 3 digits) and `<name>'s <age><st|nd|rd|th> birthday` on one line. Birthdays count toward the overflow threshold. Feb 29 birthdays show on Feb 28 in non-leap years.
   - If a day has more than 3 items, show a bottom gradient overlay over the last 20% of the cell. The gradient must intercept taps and open the full day sheet so hidden items cannot be pressed through it.
 
 ## Calendar Provider Behavior
@@ -64,11 +65,12 @@
   - `End time display`: switch for grid item time ranges.
   - `Show week number in icon`: switch under `End time display`; when enabled, `flutter_dynamic_icon_plus` sets the launcher icon to `icon_<visible ISO week number>`.
   - `Default alert`: dialog with alert defaults.
+  - `Show birthdays`: switch under `Show week number in icon`. Enabling calls `getBirthdays` (requests `READ_CONTACTS`, requires a synced Google/Samsung/Outlook/Exchange/DAVx5 contacts account, reads `ContactsContract` birthday events). On any error the switch turns off and an `AlertDialog` shows the message. Reloads on startup and on settings pull to refresh.
   - `Jump to week`: opens the same week picker as the app bar title. Selecting a week closes Settings while the grid animates to that week.
   - Divider.
   - About section with app version.
 - The former `DAVx5` settings item was removed. Do not re-add a provider-specific settings row unless explicitly requested.
-- Settings order is `Calendars`, `Jump to week`, `Week starts on`, `Theme`, `Default alert`, `End time display`, `Show week number in icon`, divider, About.
+- Settings order is `Calendars`, `Jump to week`, `Week starts on`, `Theme`, `Default alert`, `End time display`, `Show week number in icon`, `Show birthdays`, divider, About.
 - Android launcher entries are all activity aliases: `.DEFAULT` is the normal icon and `.icon_1` through `.icon_53` are week-number icons. `MainActivity` is not itself a launcher entry.
 - Launcher aliases point at `*_adaptive` mipmap XML resources. On Android 8+ these set the Android adaptive-icon background layer to `#333333` and use the transparent PNGs as foregrounds; do not flatten the PNG transparency to change this background.
 - The week-number icon setting calls the app MethodChannel method `setLauncherIcon` so Android enables exactly one launcher alias immediately. Keep alias names aligned with `icon_<week number>` and reset to `.DEFAULT` when disabled.

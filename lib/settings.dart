@@ -209,6 +209,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
             key: const ValueKey('settings-pull-refresh-indicator'),
             height: extent,
             child: OverflowBox(
+              minWidth: 0,
               minHeight: 0,
               maxHeight: 40,
               child: Opacity(

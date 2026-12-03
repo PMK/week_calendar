@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -991,11 +993,18 @@ void main() {
       'milliseconds': 1,
     });
     expect(calls.any((call) => call.method == 'requestCalendarSync'), isFalse);
+    final eventLoadsBeforeRefresh = calls
+        .where((call) => call.method == 'getCalendarEvents')
+        .length;
 
     await gesture.up();
     await tester.pumpAndSettle();
 
     expect(calls.any((call) => call.method == 'requestCalendarSync'), isTrue);
+    expect(
+      calls.where((call) => call.method == 'getCalendarEvents').length,
+      greaterThan(eventLoadsBeforeRefresh),
+    );
     expect(
       tester
           .getSize(
@@ -1004,6 +1013,52 @@ void main() {
           .height,
       0,
     );
+  });
+
+  testWidgets('settings pull to refresh shows a square spinner while syncing', (
+    WidgetTester tester,
+  ) async {
+    final sync = Completer<void>();
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'requestCalendarSync') {
+            await sync.future;
+            return null;
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('settings-calendars-item'))),
+    );
+    await gesture.moveBy(const Offset(0, 20));
+    await gesture.moveBy(const Offset(0, 60));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final spinner = find.descendant(
+      of: find.byKey(const ValueKey('settings-pull-refresh-indicator')),
+      matching: find.byType(CircularProgressIndicator),
+    );
+    expect(tester.getSize(spinner), const Size(22, 22));
+    expect(
+      tester
+          .getSize(
+            find.byKey(const ValueKey('settings-pull-refresh-indicator')),
+          )
+          .height,
+      greaterThan(0),
+    );
+
+    sync.complete();
+    await tester.pumpAndSettle();
+    expect(spinner, findsNothing);
   });
 
   testWidgets('settings pull to refresh cancels when dragged back up', (
@@ -1125,6 +1180,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+  });
+
+  testWidgets('time pill grows with the time text instead of clipping', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    // Test font glyphs are fontSize (11) wide, so a clipped pill shrinks this.
+    expect(
+      tester.getSize(find.text('12:00')).width,
+      greaterThanOrEqualTo(5 * 11),
+    );
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('settings-end-time-display-item')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSize(find.text('12:00-13:00')).width,
+      greaterThanOrEqualTo(11 * 11),
+    );
   });
 
   testWidgets('birthdays show ordinals above events and count to overflow', (

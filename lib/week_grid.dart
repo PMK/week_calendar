@@ -366,23 +366,24 @@ class _CalendarItemRow extends StatelessWidget {
               const SizedBox(width: 2),
             ],
             if (!item.allDay) ...[
+              // Width follows the text so wide glyphs and font scaling never clip.
               Container(
-                width: showEndTimeDisplay ? 82 : 40,
                 height: height,
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 decoration: BoxDecoration(
                   color: item.color,
                   borderRadius: BorderRadius.circular(7),
                 ),
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.center,
                 child: Text(
                   timeLabel,
                   maxLines: 1,
-                  overflow: TextOverflow.clip,
+                  softWrap: false,
                   style: TextStyle(
                     color: coloredTextColor,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),

@@ -1,0 +1,2 @@
+- fix: time display in grid
+- doc: add download links

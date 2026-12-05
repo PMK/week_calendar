@@ -15,9 +15,6 @@
         android:label="Week Calendar"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher_adaptive">
-        <service
-            android:name="com.solusibejo.flutter_dynamic_icon_plus.FlutterDynamicIconPlusService"
-            android:stopWithTask="false"/>
         <receiver
             android:name=".LauncherIconUpdateReceiver"
             android:enabled="true"

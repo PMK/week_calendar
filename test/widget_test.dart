@@ -10,11 +10,21 @@ void main() {
   const calendarChannel = MethodChannel('week_calendar/calendar');
 
   setUp(() {
+    // The app is portrait-only, so use a portrait surface. Width stays at the
+    // 800 default because the test font renders every glyph as a full square.
+    final view =
+        TestWidgetsFlutterBinding.instance.platformDispatcher.implicitView!;
+    view.physicalSize = const Size(800, 1200);
+    view.devicePixelRatio = 1;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(calendarChannel, _defaultCalendarHandler());
   });
 
   tearDown(() {
+    final view =
+        TestWidgetsFlutterBinding.instance.platformDispatcher.implicitView!;
+    view.resetPhysicalSize();
+    view.resetDevicePixelRatio();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(calendarChannel, null);
   });
@@ -1597,7 +1607,11 @@ void main() {
     expect(_lastSavedSettings(calls)['showBirthdays'], isTrue);
 
     // Pull to refresh reloads birthdays too.
-    await tester.drag(settingsList, const Offset(0, 300));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-calendars-item')),
+      -100,
+      scrollable: settingsList,
+    );
     await tester.pumpAndSettle();
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const ValueKey('settings-calendars-item'))),
@@ -1825,6 +1839,121 @@ void main() {
           14,
       closeTo(1.6, 0.001),
     );
+  });
+
+  testWidgets('week layout setting switches between columns and rows', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          return defaultHandler(call);
+        });
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    Rect cell(int weekday) =>
+        tester.getRect(find.byKey(ValueKey('day-cell-$weekday')));
+
+    // Default: Thursday sits in the right column next to Monday.
+    expect(
+      cell(DateTime.thursday).left,
+      greaterThan(cell(DateTime.monday).left),
+    );
+    expect(find.text('Monday'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('settings-week-layout-subtitle')),
+          )
+          .data,
+      'Two columns',
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-week-layout-item')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('week-layout-rows-option')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('settings-week-layout-subtitle')),
+          )
+          .data,
+      'Rows',
+    );
+    expect(_lastSavedSettings(calls)['weekLayout'], 'rows');
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+
+    // Rows: every day is full width, stacked Monday..Sunday top to bottom.
+    final order = [
+      DateTime.monday,
+      DateTime.tuesday,
+      DateTime.wednesday,
+      DateTime.thursday,
+      DateTime.friday,
+      DateTime.saturday,
+      DateTime.sunday,
+    ];
+    for (var i = 0; i < order.length; i++) {
+      expect(cell(order[i]).left, cell(DateTime.monday).left);
+      expect(cell(order[i]).width, cell(DateTime.monday).width);
+      if (i > 0) {
+        expect(cell(order[i]).top, greaterThan(cell(order[i - 1]).top));
+      }
+    }
+    expect(find.text('Mon'), findsOneWidget);
+    expect(find.text('Monday'), findsNothing);
+
+    // Heading sits left of the items in rows.
+    final heading = tester.getRect(
+      find.byKey(const ValueKey('day-cell-heading-1')),
+    );
+    final firstItem = tester.getRect(
+      find.byKey(const ValueKey('day-cell-event-1-0')),
+    );
+    expect(firstItem.left, greaterThan(heading.right));
+
+    // Taps keep working in rows.
+    await tester.tap(find.byKey(const ValueKey('day-cell-event-1-0')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('edit-event-bottom-sheet')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('saved rows layout follows Sunday start and large text', (
+    WidgetTester tester,
+  ) async {
+    // Short landscape-sized surface: rows are at their smallest here.
+    tester.view.physicalSize = const Size(800, 600);
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'getAppSettings') {
+            return <String, Object?>{
+              'weekLayout': 'rows',
+              'weekStartDay': 'sunday',
+              'textSize': 'extraLarge',
+            };
+          }
+          return defaultHandler(call);
+        });
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    double top(int weekday) =>
+        tester.getRect(find.byKey(ValueKey('day-cell-$weekday'))).top;
+    expect(top(DateTime.sunday), lessThan(top(DateTime.monday)));
+    expect(top(DateTime.friday), lessThan(top(DateTime.saturday)));
+    // Extra large text in short rows must not overflow (would throw).
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('settings jump to week opens picker and closes settings', (

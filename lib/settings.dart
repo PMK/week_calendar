@@ -5,6 +5,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.calendarAccounts,
     required this.enabledCalendarIds,
     required this.weekStartDay,
+    required this.weekLayout,
     required this.themePreference,
     required this.textSize,
     required this.showEndTimeDisplay,
@@ -17,6 +18,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.onRefreshArmed,
     required this.onCalendarEnabledIdsChanged,
     required this.onWeekStartDayChanged,
+    required this.onWeekLayoutChanged,
     required this.onThemePreferenceChanged,
     required this.onTextSizeChanged,
     required this.onShowEndTimeDisplayChanged,
@@ -29,6 +31,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final List<_CalendarAccount> calendarAccounts;
   final Set<String> enabledCalendarIds;
   final _WeekStartDay weekStartDay;
+  final _WeekLayout weekLayout;
   final _ThemePreference themePreference;
   final _TextSize textSize;
   final bool showEndTimeDisplay;
@@ -41,6 +44,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final VoidCallback onRefreshArmed;
   final ValueChanged<Set<String>> onCalendarEnabledIdsChanged;
   final ValueChanged<_WeekStartDay> onWeekStartDayChanged;
+  final ValueChanged<_WeekLayout> onWeekLayoutChanged;
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
   final ValueChanged<_TextSize> onTextSizeChanged;
   final ValueChanged<bool> onShowEndTimeDisplayChanged;
@@ -58,6 +62,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late List<_CalendarAccount> _calendarAccounts;
   late Set<String> _enabledCalendarIds;
   late _WeekStartDay _weekStartDay;
+  late _WeekLayout _weekLayout;
   late _ThemePreference _themePreference;
   late _TextSize _textSize;
   late bool _showEndTimeDisplay;
@@ -82,6 +87,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
     _calendarAccounts = widget.calendarAccounts;
     _enabledCalendarIds = Set<String>.of(widget.enabledCalendarIds);
     _weekStartDay = widget.weekStartDay;
+    _weekLayout = widget.weekLayout;
     _themePreference = widget.themePreference;
     _textSize = widget.textSize;
     _showEndTimeDisplay = widget.showEndTimeDisplay;
@@ -391,6 +397,23 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                   onTap: _showWeekStartDialog,
                                 ),
                                 ListTile(
+                                  key: const ValueKey(
+                                    'settings-week-layout-item',
+                                  ),
+                                  leading: const Icon(
+                                    Icons.view_agenda_outlined,
+                                  ),
+                                  title: const Text('Week layout'),
+                                  subtitle: Text(
+                                    _weekLayout.label,
+                                    key: const ValueKey(
+                                      'settings-week-layout-subtitle',
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: _showWeekLayoutDialog,
+                                ),
+                                ListTile(
                                   key: const ValueKey('settings-theme-item'),
                                   leading: const Icon(Icons.contrast),
                                   title: const Text('Theme'),
@@ -653,6 +676,49 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
       _weekStartDay = weekStartDay;
     });
     widget.onWeekStartDayChanged(weekStartDay);
+  }
+
+  Future<void> _showWeekLayoutDialog() async {
+    final weekLayout = await showDialog<_WeekLayout>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Week layout'),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          content: RadioGroup<_WeekLayout>(
+            groupValue: _weekLayout,
+            onChanged: (value) => Navigator.of(context).pop(value),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final layout in _WeekLayout.values)
+                  RadioListTile<_WeekLayout>(
+                    key: ValueKey('week-layout-${layout.name}-option'),
+                    value: layout,
+                    title: Text(layout.label),
+                    subtitle: Text(layout.description),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (weekLayout == null || weekLayout == _weekLayout) {
+      return;
+    }
+
+    setState(() {
+      _weekLayout = weekLayout;
+    });
+    widget.onWeekLayoutChanged(weekLayout);
   }
 
   Future<void> _showTextSizeDialog() async {
@@ -988,6 +1054,16 @@ enum _WeekStartDay {
   const _WeekStartDay(this.label);
 
   final String label;
+}
+
+enum _WeekLayout {
+  columns('Two columns', 'Three days left, four days right'),
+  rows('Rows', 'One full-width row per day');
+
+  const _WeekLayout(this.label, this.description);
+
+  final String label;
+  final String description;
 }
 
 enum _TextSize {

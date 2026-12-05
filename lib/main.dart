@@ -67,6 +67,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   var _themePreference = _ThemePreference.light;
   var _showEndTimeDisplay = false;
   var _textSize = _TextSize.normal;
+  var _weekLayout = _WeekLayout.columns;
   var _showWeekNumberInIcon = false;
   var _showBirthdays = false;
   var _birthdays = const <_Birthday>[];
@@ -226,6 +227,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
 
                           return _WeekGrid(
                             weekStart: weekStart,
+                            layout: _weekLayout,
                             eventsByDate: _eventsForWeek(weekStart),
                             birthdays: _birthdays,
                             showEndTimeDisplay: _showEndTimeDisplay,
@@ -738,6 +740,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _themePreference = settings.themePreference;
         _showEndTimeDisplay = settings.showEndTimeDisplay;
         _textSize = settings.textSize;
+        _weekLayout = settings.weekLayout;
         _showWeekNumberInIcon = settings.showWeekNumberInIcon;
         _showBirthdays = settings.showBirthdays;
         _defaultAlertOption = settings.defaultAlertOption;
@@ -835,6 +838,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           themePreference: _themePreference,
           showEndTimeDisplay: _showEndTimeDisplay,
           textSize: _textSize,
+          weekLayout: _weekLayout,
           showWeekNumberInIcon: _showWeekNumberInIcon,
           showBirthdays: _showBirthdays,
           defaultAlertOption: _defaultAlertOption,
@@ -861,6 +865,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           calendarAccounts: _calendarAccountsForSettings,
           enabledCalendarIds: _enabledCalendarIds,
           weekStartDay: _weekStartDay,
+          weekLayout: _weekLayout,
           themePreference: _themePreference,
           textSize: _textSize,
           showEndTimeDisplay: _showEndTimeDisplay,
@@ -898,6 +903,12 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
             _saveSettings();
             unawaited(_syncLauncherIconWithCurrentWeek());
             _loadDisplayedWeekEvents();
+          },
+          onWeekLayoutChanged: (weekLayout) {
+            setState(() {
+              _weekLayout = weekLayout;
+            });
+            _saveSettings();
           },
           onTextSizeChanged: (textSize) {
             setState(() {
@@ -2164,6 +2175,10 @@ class _SettingsGateway {
         (size) => size.name == row['textSize']?.toString(),
         orElse: () => _TextSize.normal,
       ),
+      weekLayout: _WeekLayout.values.firstWhere(
+        (layout) => layout.name == row['weekLayout']?.toString(),
+        orElse: () => _WeekLayout.columns,
+      ),
       showWeekNumberInIcon: row['showWeekNumberInIcon'] == true,
       showBirthdays: row['showBirthdays'] == true,
       defaultAlertOption: _alertOptionFromName(
@@ -2183,6 +2198,7 @@ class _SettingsGateway {
       'themePreference': settings.themePreference.name,
       'showEndTimeDisplay': settings.showEndTimeDisplay,
       'textSize': settings.textSize.name,
+      'weekLayout': settings.weekLayout.name,
       'showWeekNumberInIcon': settings.showWeekNumberInIcon,
       'showBirthdays': settings.showBirthdays,
       'defaultAlertOption': settings.defaultAlertOption.name,
@@ -2224,6 +2240,7 @@ class _SavedSettings {
     this.themePreference = _ThemePreference.light,
     this.showEndTimeDisplay = false,
     this.textSize = _TextSize.normal,
+    this.weekLayout = _WeekLayout.columns,
     this.showWeekNumberInIcon = false,
     this.showBirthdays = false,
     this.defaultAlertOption = _AlertOption.fifteenMinutesBefore,
@@ -2235,6 +2252,7 @@ class _SavedSettings {
   final _ThemePreference themePreference;
   final bool showEndTimeDisplay;
   final _TextSize textSize;
+  final _WeekLayout weekLayout;
   final bool showWeekNumberInIcon;
   final bool showBirthdays;
   final _AlertOption defaultAlertOption;

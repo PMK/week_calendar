@@ -12,8 +12,10 @@ class _WeekGrid extends StatelessWidget {
     required this.openEvent,
     required this.eventActions,
     required this.selectTransferDate,
+    this.layout = _WeekLayout.columns,
   });
 
+  final _WeekLayout layout;
   final DateTime weekStart;
   final Map<String, List<_CalendarItem>> eventsByDate;
   final List<_Birthday> birthdays;
@@ -31,6 +33,25 @@ class _WeekGrid extends StatelessWidget {
       7,
       (index) => weekStart.add(Duration(days: index)),
     );
+
+    if (layout == _WeekLayout.rows) {
+      return Padding(
+        padding: const EdgeInsets.all(8),
+        child: _DayColumn(
+          days: days,
+          compact: true,
+          eventsByDate: eventsByDate,
+          birthdays: birthdays,
+          showEndTimeDisplay: showEndTimeDisplay,
+          selectedSearchResult: selectedSearchResult,
+          openDay: openDay,
+          addEvent: addEvent,
+          openEvent: openEvent,
+          eventActions: eventActions,
+          selectTransferDate: selectTransferDate,
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -92,6 +113,7 @@ class _SearchResult {
 class _DayColumn extends StatelessWidget {
   const _DayColumn({
     required this.days,
+    this.compact = false,
     required this.eventsByDate,
     required this.birthdays,
     required this.showEndTimeDisplay,
@@ -104,6 +126,7 @@ class _DayColumn extends StatelessWidget {
   });
 
   final List<DateTime> days;
+  final bool compact;
   final Map<String, List<_CalendarItem>> eventsByDate;
   final List<_Birthday> birthdays;
   final bool showEndTimeDisplay;
@@ -123,6 +146,7 @@ class _DayColumn extends StatelessWidget {
           Expanded(
             child: _DayCell(
               day: day,
+              compact: compact,
               events: eventsByDate[_dateKey(day)] ?? const [],
               birthdays: _birthdaysOn(birthdays, day),
               showEndTimeDisplay: showEndTimeDisplay,
@@ -151,8 +175,11 @@ class _DayCell extends StatelessWidget {
     required this.openEvent,
     required this.eventActions,
     required this.selectTransferDate,
+    this.compact = false,
   });
 
+  /// Rows layout: heading on the left, items on the right, tighter spacing.
+  final bool compact;
   final DateTime day;
   final List<_CalendarItem> events;
   final List<_Birthday> birthdays;
@@ -174,6 +201,26 @@ class _DayCell extends StatelessWidget {
         : colorScheme.surface;
     final hasOverflowEvents = birthdays.length + events.length > 3;
     final transferDateSelected = selectTransferDate;
+    final headingColor = isToday
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onSurface;
+    final dayName = Text(
+      compact ? _shortDayName(day) : _fullDayName(day),
+      overflow: TextOverflow.ellipsis,
+      style: textTheme.titleMedium?.copyWith(
+        color: headingColor,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    final dateLabel = Text(
+      '${_shortMonthName(day)} ${day.day}',
+      style: textTheme.labelLarge?.copyWith(
+        color: isToday
+            ? colorScheme.onPrimaryContainer
+            : colorScheme.onSurfaceVariant,
+        fontWeight: FontWeight.w600,
+      ),
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -188,8 +235,8 @@ class _DayCell extends StatelessWidget {
           : null,
       child: Container(
         key: ValueKey('day-cell-${day.weekday}'),
-        margin: const EdgeInsets.all(6),
-        padding: const EdgeInsets.all(12),
+        margin: EdgeInsets.all(compact ? 3 : 6),
+        padding: EdgeInsets.all(compact ? 8 : 12),
         decoration: BoxDecoration(
           color: backgroundColor,
           border: Border.all(
@@ -198,46 +245,43 @@ class _DayCell extends StatelessWidget {
           ),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Column(
+        child: Flex(
+          direction: compact ? Axis.horizontal : Axis.vertical,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GestureDetector(
-              key: ValueKey('day-cell-heading-${day.weekday}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (transferDateSelected != null) {
-                  transferDateSelected(day);
-                } else {
-                  openDay(day, events);
-                }
-              },
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _fullDayName(day),
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleMedium?.copyWith(
-                        color: isToday
-                            ? colorScheme.onPrimaryContainer
-                            : colorScheme.onSurface,
-                        fontWeight: FontWeight.w700,
+            SizedBox(
+              // ponytail: fixed heading width keeps rows' items aligned.
+              width: compact ? 52 : null,
+              child: GestureDetector(
+                key: ValueKey('day-cell-heading-${day.weekday}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (transferDateSelected != null) {
+                    transferDateSelected(day);
+                  } else {
+                    openDay(day, events);
+                  }
+                },
+                child: compact
+                    // Rows can be short: shrink the stacked heading rather
+                    // than overflow the fixed cell.
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.topLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [dayName, dateLabel],
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: dayName),
+                          dateLabel,
+                        ],
                       ),
-                    ),
-                  ),
-                  Text(
-                    '${_shortMonthName(day)} ${day.day}',
-                    style: textTheme.labelLarge?.copyWith(
-                      color: isToday
-                          ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
               ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: compact ? 0 : 10, width: compact ? 10 : 0),
             Expanded(
               child: ClipRect(
                 child: Stack(
@@ -599,6 +643,8 @@ String _formatTime(TimeOfDay time) {
 String _fullDateLabel(DateTime date) {
   return '${_fullDayName(date)}, ${_fullMonthName(date)} ${date.day}, ${date.year}';
 }
+
+String _shortDayName(DateTime date) => _fullDayName(date).substring(0, 3);
 
 String _fullDayName(DateTime date) {
   return switch (date.weekday) {

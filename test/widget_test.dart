@@ -1002,6 +1002,83 @@ void main() {
     expect(find.byKey(const ValueKey('delete-event-button')), findsNothing);
   });
 
+  testWidgets('calendar colors show in lists, picker and inherited events', (
+    WidgetTester tester,
+  ) async {
+    const personal = Color(0xFF2563EB);
+    const holidays = Color(0xFF16A34A);
+    final calls = _mockWritableAndReadOnlyCalendars(calendarChannel);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    Color? circleColor(Finder within) {
+      final boxes = tester.widgetList<DecoratedBox>(
+        find.descendant(of: within, matching: find.byType(DecoratedBox)),
+      );
+      for (final box in boxes) {
+        final decoration = box.decoration;
+        if (decoration is BoxDecoration &&
+            decoration.shape == BoxShape.circle) {
+          return decoration.color;
+        }
+      }
+      return null;
+    }
+
+    // Each calendar keeps its own provider color in the Calendars sheet.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-calendars-item')));
+    await tester.pumpAndSettle();
+    expect(
+      circleColor(find.byKey(const ValueKey('calendar-row-google-primary'))),
+      personal,
+    );
+    expect(
+      circleColor(find.byKey(const ValueKey('calendar-row-holidays'))),
+      holidays,
+    );
+    await tester.tap(find.byKey(const ValueKey('calendars-done-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+
+    // Event rows use the provider display color (event or calendar color).
+    final eventColors = tester
+        .widgetList<Container>(
+          find.descendant(
+            of: find.byKey(const ValueKey('day-cell-event-1-0')),
+            matching: find.byType(Container),
+          ),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .map((decoration) => decoration.color)
+        .whereType<Color>()
+        .toList();
+    expect(eventColors, contains(personal));
+
+    // The event calendar picker shows calendar colors; new events send no
+    // color, so the provider gives them the calendar color.
+    await tester.tap(find.byKey(const ValueKey('day-cell-empty-space-6')));
+    await tester.pumpAndSettle();
+    expect(
+      circleColor(find.byKey(const ValueKey('event-category-google-primary'))),
+      personal,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('event-title-field')),
+      'Inherits color',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('done-new-event-button')));
+    await tester.pumpAndSettle();
+    final create = calls.singleWhere(
+      (call) => call.method == 'createCalendarEvent',
+    );
+    expect((create.arguments as Map).containsKey('color'), isFalse);
+  });
+
   testWidgets('opens and closes the settings side sheet', (
     WidgetTester tester,
   ) async {

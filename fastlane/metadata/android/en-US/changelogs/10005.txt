@@ -1,0 +1,9 @@
+- feat: add Calendar widget with month, agenda, two-day and week number modes
+- feat: add Up next and Week view home screen widgets
+- feat: show CalDAV tasks in the week and tick them off
+- feat: add rows week layout
+- test: cover calendar colors in lists, picker and events
+- feat: add text size setting with scale limits
+- feat: long-press event to copy, move or delete
+- feat: save events to CalDAV and hide read-only calendars
+- build: upgrade dependencies GitHub Actions

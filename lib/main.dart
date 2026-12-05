@@ -66,6 +66,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   var _weekStartDay = _WeekStartDay.monday;
   var _themePreference = _ThemePreference.light;
   var _showEndTimeDisplay = false;
+  var _textSize = _TextSize.normal;
   var _showWeekNumberInIcon = false;
   var _showBirthdays = false;
   var _birthdays = const <_Birthday>[];
@@ -215,28 +216,30 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
                 onVerticalDragEnd: _handleVerticalDragEnd,
                 child: Stack(
                   children: [
-                    PageView.builder(
-                      key: const ValueKey('week-page-view'),
-                      controller: _weekPageController,
-                      onPageChanged: _handleWeekPageChanged,
-                      itemBuilder: (context, page) {
-                        final weekStart = _weekStartForPage(page);
+                    _calendarTextSize(
+                      child: PageView.builder(
+                        key: const ValueKey('week-page-view'),
+                        controller: _weekPageController,
+                        onPageChanged: _handleWeekPageChanged,
+                        itemBuilder: (context, page) {
+                          final weekStart = _weekStartForPage(page);
 
-                        return _WeekGrid(
-                          weekStart: weekStart,
-                          eventsByDate: _eventsForWeek(weekStart),
-                          birthdays: _birthdays,
-                          showEndTimeDisplay: _showEndTimeDisplay,
-                          selectedSearchResult: _selectedSearchResult,
-                          openDay: _showDayEventsBottomSheet,
-                          addEvent: _showNewEventBottomSheet,
-                          openEvent: _showEventDetailsBottomSheet,
-                          eventActions: _showEventActions,
-                          selectTransferDate: _eventTransfer == null
-                              ? null
-                              : _handleEventTransferDateSelected,
-                        );
-                      },
+                          return _WeekGrid(
+                            weekStart: weekStart,
+                            eventsByDate: _eventsForWeek(weekStart),
+                            birthdays: _birthdays,
+                            showEndTimeDisplay: _showEndTimeDisplay,
+                            selectedSearchResult: _selectedSearchResult,
+                            openDay: _showDayEventsBottomSheet,
+                            addEvent: _showNewEventBottomSheet,
+                            openEvent: _showEventDetailsBottomSheet,
+                            eventActions: _showEventActions,
+                            selectTransferDate: _eventTransfer == null
+                                ? null
+                                : _handleEventTransferDateSelected,
+                          );
+                        },
+                      ),
                     ),
                     if (_eventTransfer != null)
                       Positioned(
@@ -281,18 +284,20 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
       isScrollControlled: true,
       showDragHandle: true,
       builder: (context) {
-        return _DayEventsBottomSheet(
-          day: day,
-          events: events,
-          birthdays: _birthdaysOn(_birthdays, day),
-          openEvent: (item) {
-            Navigator.of(context).pop();
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                _showEventDetailsBottomSheet(day, item);
-              }
-            });
-          },
+        return _calendarTextSize(
+          child: _DayEventsBottomSheet(
+            day: day,
+            events: events,
+            birthdays: _birthdaysOn(_birthdays, day),
+            openEvent: (item) {
+              Navigator.of(context).pop();
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) {
+                  _showEventDetailsBottomSheet(day, item);
+                }
+              });
+            },
+          ),
         );
       },
     );
@@ -331,6 +336,21 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
       case _DeleteEventSheetResult(:final scope):
         await _deleteCalendarEvent(item, scope);
     }
+  }
+
+  /// Applies Settings > Text size to calendar content (grid and day sheet).
+  Widget _calendarTextSize({required Widget child}) {
+    return Builder(
+      builder: (context) {
+        final mediaQuery = MediaQuery.of(context);
+        return MediaQuery(
+          data: mediaQuery.copyWith(
+            textScaler: _textSize.applyTo(mediaQuery.textScaler),
+          ),
+          child: child,
+        );
+      },
+    );
   }
 
   Future<void> _showEventActions(DateTime day, _CalendarItem item) async {
@@ -717,6 +737,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _weekStartDay = settings.weekStartDay;
         _themePreference = settings.themePreference;
         _showEndTimeDisplay = settings.showEndTimeDisplay;
+        _textSize = settings.textSize;
         _showWeekNumberInIcon = settings.showWeekNumberInIcon;
         _showBirthdays = settings.showBirthdays;
         _defaultAlertOption = settings.defaultAlertOption;
@@ -813,6 +834,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           weekStartDay: _weekStartDay,
           themePreference: _themePreference,
           showEndTimeDisplay: _showEndTimeDisplay,
+          textSize: _textSize,
           showWeekNumberInIcon: _showWeekNumberInIcon,
           showBirthdays: _showBirthdays,
           defaultAlertOption: _defaultAlertOption,
@@ -840,6 +862,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           enabledCalendarIds: _enabledCalendarIds,
           weekStartDay: _weekStartDay,
           themePreference: _themePreference,
+          textSize: _textSize,
           showEndTimeDisplay: _showEndTimeDisplay,
           showWeekNumberInIcon: _showWeekNumberInIcon,
           showBirthdays: _showBirthdays,
@@ -875,6 +898,12 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
             _saveSettings();
             unawaited(_syncLauncherIconWithCurrentWeek());
             _loadDisplayedWeekEvents();
+          },
+          onTextSizeChanged: (textSize) {
+            setState(() {
+              _textSize = textSize;
+            });
+            _saveSettings();
           },
           onThemePreferenceChanged: (themePreference) {
             setState(() {
@@ -2131,6 +2160,10 @@ class _SettingsGateway {
         row['themePreference']?.toString(),
       ),
       showEndTimeDisplay: row['showEndTimeDisplay'] == true,
+      textSize: _TextSize.values.firstWhere(
+        (size) => size.name == row['textSize']?.toString(),
+        orElse: () => _TextSize.normal,
+      ),
       showWeekNumberInIcon: row['showWeekNumberInIcon'] == true,
       showBirthdays: row['showBirthdays'] == true,
       defaultAlertOption: _alertOptionFromName(
@@ -2149,6 +2182,7 @@ class _SettingsGateway {
       'weekStartDay': settings.weekStartDay.name,
       'themePreference': settings.themePreference.name,
       'showEndTimeDisplay': settings.showEndTimeDisplay,
+      'textSize': settings.textSize.name,
       'showWeekNumberInIcon': settings.showWeekNumberInIcon,
       'showBirthdays': settings.showBirthdays,
       'defaultAlertOption': settings.defaultAlertOption.name,
@@ -2189,6 +2223,7 @@ class _SavedSettings {
     this.weekStartDay = _WeekStartDay.monday,
     this.themePreference = _ThemePreference.light,
     this.showEndTimeDisplay = false,
+    this.textSize = _TextSize.normal,
     this.showWeekNumberInIcon = false,
     this.showBirthdays = false,
     this.defaultAlertOption = _AlertOption.fifteenMinutesBefore,
@@ -2199,6 +2234,7 @@ class _SavedSettings {
   final _WeekStartDay weekStartDay;
   final _ThemePreference themePreference;
   final bool showEndTimeDisplay;
+  final _TextSize textSize;
   final bool showWeekNumberInIcon;
   final bool showBirthdays;
   final _AlertOption defaultAlertOption;

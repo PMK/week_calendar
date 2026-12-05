@@ -62,6 +62,7 @@
   - `Calendars`: opens a bottom sheet listing provider calendars grouped by account.
   - `Week starts on`: dialog with Monday and Sunday radio options.
   - `Theme`: dialog with Light, Dark, Arctic, Forest Night, Ember Light, and Noderunners. Noderunners is a dark orange/black theme using a bright orange primary and stays at the bottom of the list.
+  - `Text size`: dialog with Small (0.85), Default (1.0), Large (1.15), Extra large (1.3). Multiplies the system font scale for the week grid and day sheet only; the combined scale is clamped to 0.8–1.6 (`_TextSize.applyTo`) so fixed day cells stay usable. Persisted as `textSize`.
   - `End time display`: switch for grid item time ranges.
   - `Show week number in icon`: switch under `End time display`; when enabled, `flutter_dynamic_icon_plus` sets the launcher icon to `icon_<visible ISO week number>`.
   - `Default alert`: dialog with alert defaults.
@@ -70,7 +71,7 @@
   - Divider.
   - About section with app version.
 - The former `DAVx5` settings item was removed. Do not re-add a provider-specific settings row unless explicitly requested.
-- Settings order is `Calendars`, `Jump to week`, `Week starts on`, `Theme`, `Default alert`, `End time display`, `Show week number in icon`, `Show birthdays`, divider, About.
+- Settings order is `Calendars`, `Jump to week`, `Week starts on`, `Theme`, `Text size`, `Default alert`, `End time display`, `Show week number in icon`, `Show birthdays`, divider, About.
 - Android launcher entries are all activity aliases: `.DEFAULT` is the normal icon and `.icon_1` through `.icon_53` are week-number icons. `MainActivity` is not itself a launcher entry.
 - Launcher aliases point at `*_adaptive` mipmap XML resources. On Android 8+ these set the Android adaptive-icon background layer to `#333333` and use the transparent PNGs as foregrounds; do not flatten the PNG transparency to change this background.
 - The week-number icon setting calls the app MethodChannel method `setLauncherIcon` so Android enables exactly one launcher alias immediately. Keep alias names aligned with `icon_<week number>` and reset to `.DEFAULT` when disabled.

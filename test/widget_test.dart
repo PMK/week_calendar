@@ -1659,6 +1659,97 @@ void main() {
     },
   );
 
+  testWidgets('text size setting scales grid text and is saved', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          return defaultHandler(call);
+        });
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    double gridScale() =>
+        MediaQuery.textScalerOf(
+          tester.element(find.byKey(const ValueKey('day-cell-1'))),
+        ).scale(14) /
+        14;
+
+    expect(gridScale(), 1);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('settings-text-size-subtitle')),
+          )
+          .data,
+      'Default',
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-text-size-item')));
+    await tester.pumpAndSettle();
+    for (final name in ['small', 'normal', 'large', 'extraLarge']) {
+      expect(find.byKey(ValueKey('text-size-$name-option')), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('text-size-large-option')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('settings-text-size-subtitle')),
+          )
+          .data,
+      'Large',
+    );
+    expect(_lastSavedSettings(calls)['textSize'], 'large');
+
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+    expect(gridScale(), closeTo(1.15, 0.001));
+
+    await tester.tap(find.byKey(const ValueKey('day-cell-heading-1')));
+    await tester.pumpAndSettle();
+    expect(
+      MediaQuery.textScalerOf(
+            tester.element(find.byKey(const ValueKey('day-events-title'))),
+          ).scale(14) /
+          14,
+      closeTo(1.15, 0.001),
+    );
+  });
+
+  testWidgets('saved text size loads and stays within limits', (
+    WidgetTester tester,
+  ) async {
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'getAppSettings') {
+            return <String, Object?>{'textSize': 'extraLarge'};
+          }
+          return defaultHandler(call);
+        });
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    // System 2.0 x Extra large 1.3 = 2.6, capped at the 1.6 maximum.
+    expect(
+      MediaQuery.textScalerOf(
+            tester.element(find.byKey(const ValueKey('day-cell-1'))),
+          ).scale(14) /
+          14,
+      closeTo(1.6, 0.001),
+    );
+  });
+
   testWidgets('settings jump to week opens picker and closes settings', (
     WidgetTester tester,
   ) async {

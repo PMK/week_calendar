@@ -128,6 +128,7 @@ class MainActivity : FlutterActivity() {
             "weekStartDay" to preferences.getString("weekStartDay", null),
             "themePreference" to preferences.getString("themePreference", null),
             "showEndTimeDisplay" to preferences.getBoolean("showEndTimeDisplay", false),
+            "textSize" to preferences.getString("textSize", null),
             "showWeekNumberInIcon" to preferences.getBoolean("showWeekNumberInIcon", false),
             "showBirthdays" to preferences.getBoolean("showBirthdays", false),
             "defaultAlertOption" to preferences.getString("defaultAlertOption", null),
@@ -152,6 +153,7 @@ class MainActivity : FlutterActivity() {
             .putString("weekStartDay", arguments["weekStartDay"]?.toString())
             .putString("themePreference", arguments["themePreference"]?.toString())
             .putBoolean("showEndTimeDisplay", arguments["showEndTimeDisplay"] == true)
+            .putString("textSize", arguments["textSize"]?.toString())
             .putBoolean("showWeekNumberInIcon", arguments["showWeekNumberInIcon"] == true)
             .putBoolean("showBirthdays", arguments["showBirthdays"] == true)
             .putString("defaultAlertOption", arguments["defaultAlertOption"]?.toString())

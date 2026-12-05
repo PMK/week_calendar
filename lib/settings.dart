@@ -6,6 +6,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.enabledCalendarIds,
     required this.weekStartDay,
     required this.themePreference,
+    required this.textSize,
     required this.showEndTimeDisplay,
     required this.showWeekNumberInIcon,
     required this.showBirthdays,
@@ -17,6 +18,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.onCalendarEnabledIdsChanged,
     required this.onWeekStartDayChanged,
     required this.onThemePreferenceChanged,
+    required this.onTextSizeChanged,
     required this.onShowEndTimeDisplayChanged,
     required this.onShowWeekNumberInIconChanged,
     required this.onShowBirthdaysChanged,
@@ -28,6 +30,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final Set<String> enabledCalendarIds;
   final _WeekStartDay weekStartDay;
   final _ThemePreference themePreference;
+  final _TextSize textSize;
   final bool showEndTimeDisplay;
   final bool showWeekNumberInIcon;
   final bool showBirthdays;
@@ -39,6 +42,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final ValueChanged<Set<String>> onCalendarEnabledIdsChanged;
   final ValueChanged<_WeekStartDay> onWeekStartDayChanged;
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
+  final ValueChanged<_TextSize> onTextSizeChanged;
   final ValueChanged<bool> onShowEndTimeDisplayChanged;
   final ValueChanged<bool> onShowWeekNumberInIconChanged;
   final Future<bool> Function(bool) onShowBirthdaysChanged;
@@ -55,6 +59,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late Set<String> _enabledCalendarIds;
   late _WeekStartDay _weekStartDay;
   late _ThemePreference _themePreference;
+  late _TextSize _textSize;
   late bool _showEndTimeDisplay;
   late bool _showWeekNumberInIcon;
   late bool _showBirthdays;
@@ -78,6 +83,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
     _enabledCalendarIds = Set<String>.of(widget.enabledCalendarIds);
     _weekStartDay = widget.weekStartDay;
     _themePreference = widget.themePreference;
+    _textSize = widget.textSize;
     _showEndTimeDisplay = widget.showEndTimeDisplay;
     _showWeekNumberInIcon = widget.showWeekNumberInIcon;
     _showBirthdays = widget.showBirthdays;
@@ -399,6 +405,21 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                 ),
                                 ListTile(
                                   key: const ValueKey(
+                                    'settings-text-size-item',
+                                  ),
+                                  leading: const Icon(Icons.format_size),
+                                  title: const Text('Text size'),
+                                  subtitle: Text(
+                                    _textSize.label,
+                                    key: const ValueKey(
+                                      'settings-text-size-subtitle',
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: _showTextSizeDialog,
+                                ),
+                                ListTile(
+                                  key: const ValueKey(
                                     'settings-default-alert-item',
                                   ),
                                   leading: const Icon(
@@ -632,6 +653,51 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
       _weekStartDay = weekStartDay;
     });
     widget.onWeekStartDayChanged(weekStartDay);
+  }
+
+  Future<void> _showTextSizeDialog() async {
+    final textSize = await showDialog<_TextSize>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Text size'),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          content: RadioGroup<_TextSize>(
+            groupValue: _textSize,
+            onChanged: (value) => Navigator.of(context).pop(value),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final size in _TextSize.values)
+                  RadioListTile<_TextSize>(
+                    key: ValueKey('text-size-${size.name}-option'),
+                    value: size,
+                    title: Text(
+                      size.label,
+                      textScaler: TextScaler.linear(size.scale),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (textSize == null || textSize == _textSize) {
+      return;
+    }
+
+    setState(() {
+      _textSize = textSize;
+    });
+    widget.onTextSizeChanged(textSize);
   }
 
   Future<void> _showThemeDialog() async {
@@ -922,6 +988,31 @@ enum _WeekStartDay {
   const _WeekStartDay(this.label);
 
   final String label;
+}
+
+enum _TextSize {
+  small('Small', 0.85),
+  normal('Default', 1),
+  large('Large', 1.15),
+  extraLarge('Extra large', 1.3);
+
+  const _TextSize(this.label, this.scale);
+
+  final String label;
+  final double scale;
+
+  /// Combined with the system font size, capped so fixed day cells stay usable.
+  static const minEffectiveScale = 0.8;
+  static const maxEffectiveScale = 1.6;
+
+  TextScaler applyTo(TextScaler system) {
+    return TextScaler.linear(
+      (system.scale(14) / 14 * scale).clamp(
+        minEffectiveScale,
+        maxEffectiveScale,
+      ),
+    );
+  }
 }
 
 enum _ThemePreference {

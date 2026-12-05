@@ -1010,10 +1010,14 @@ class _AvailableCalendar {
     required this.name,
     required this.color,
     this.defaultEnabled = false,
+    this.writable = true,
   });
 
   final String id;
   final String name;
   final Color color;
   final bool defaultEnabled;
+
+  /// False for read-only calendars (holidays, shared read-only, ...).
+  final bool writable;
 }

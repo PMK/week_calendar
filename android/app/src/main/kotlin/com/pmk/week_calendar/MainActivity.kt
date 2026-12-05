@@ -281,6 +281,7 @@ class MainActivity : FlutterActivity() {
                 CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
                 CalendarContract.Calendars.CALENDAR_COLOR,
                 CalendarContract.Calendars.VISIBLE,
+                CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
             )
 
             try {
@@ -305,6 +306,9 @@ class MainActivity : FlutterActivity() {
                         CalendarContract.Calendars.CALENDAR_COLOR,
                     )
                     val visibleIndex = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
+                    val accessIndex = cursor.getColumnIndexOrThrow(
+                        CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+                    )
 
                     while (cursor.moveToNext()) {
                         val accountType = cursor.getString(accountTypeIndex).orEmpty()
@@ -318,6 +322,10 @@ class MainActivity : FlutterActivity() {
                                 "name" to cursor.getString(nameIndex).orEmpty(),
                                 "color" to color,
                                 "enabled" to (cursor.getInt(visibleIndex) != 0),
+                                "writable" to (
+                                    cursor.getInt(accessIndex) >=
+                                        CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR
+                                ),
                             ),
                         )
                     }
@@ -764,6 +772,7 @@ class MainActivity : FlutterActivity() {
                     )
                 }
 
+                requestUploadSync(calendarId)
                 runOnUiThread { result.success(eventId.toString()) }
             } catch (error: SecurityException) {
                 runOnUiThread {
@@ -871,6 +880,7 @@ class MainActivity : FlutterActivity() {
                     )
                 }
 
+                requestUploadSync(calendarId)
                 runOnUiThread { result.success(true) }
             } catch (error: SecurityException) {
                 runOnUiThread {
@@ -950,6 +960,9 @@ class MainActivity : FlutterActivity() {
                     else -> deleteEventUri(eventUri)
                 }
 
+                if (calendarId != null) {
+                    requestUploadSync(calendarId)
+                }
                 runOnUiThread { result.success(true) }
             } catch (error: SecurityException) {
                 runOnUiThread {
@@ -960,6 +973,42 @@ class MainActivity : FlutterActivity() {
                     result.error("CALENDAR_DELETE_FAILED", error.message, null)
                 }
             }
+        }
+    }
+
+    // Writes without CALLER_IS_SYNCADAPTER mark the event dirty; this asks the
+    // account's sync adapter (DAVx5, Google, ...) to upload it to the server now.
+    private fun requestUploadSync(calendarId: Long) {
+        try {
+            contentResolver.query(
+                ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, calendarId),
+                arrayOf(
+                    CalendarContract.Calendars.ACCOUNT_NAME,
+                    CalendarContract.Calendars.ACCOUNT_TYPE,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return
+                val name = cursor.getString(0)
+                val type = cursor.getString(1)
+                if (name.isNullOrEmpty() || type.isNullOrEmpty() ||
+                    type == CalendarContract.ACCOUNT_TYPE_LOCAL
+                ) {
+                    return
+                }
+                ContentResolver.requestSync(
+                    Account(name, type),
+                    CalendarContract.AUTHORITY,
+                    Bundle().apply {
+                        putBoolean(ContentResolver.SYNC_EXTRAS_UPLOAD, true)
+                        putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+                    },
+                )
+            }
+        } catch (_: Exception) {
+            // ponytail: best effort; the sync adapter still uploads dirty rows on its next run.
         }
     }
 

@@ -309,6 +309,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         return _EventDetailsBottomSheet(
           day: day,
           item: item,
+          readOnly: !_isCalendarWritable(item.calendarId),
           categories: _calendarCategories(),
           defaultAlertOption: _defaultAlertOption,
         );
@@ -1574,10 +1575,22 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     return [
       for (final account in _calendarAccountsForSettings)
         for (final calendar in account.calendars)
-          if (_enabledCalendarIds.isEmpty ||
-              _enabledCalendarIds.contains(calendar.id))
+          if (calendar.writable &&
+              (_enabledCalendarIds.isEmpty ||
+                  _enabledCalendarIds.contains(calendar.id)))
             calendar,
     ];
+  }
+
+  bool _isCalendarWritable(String? calendarId) {
+    for (final account in _calendarAccountsForSettings) {
+      for (final calendar in account.calendars) {
+        if (calendar.id == calendarId) {
+          return calendar.writable;
+        }
+      }
+    }
+    return true;
   }
 }
 
@@ -1947,6 +1960,7 @@ class _CalendarSyncGateway {
       name: name,
       color: Color(normalizedColor),
       defaultEnabled: row['enabled'] != false,
+      writable: row['writable'] != false,
     );
   }
 

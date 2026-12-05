@@ -844,6 +844,89 @@ void main() {
     expect(find.text('Event saved'), findsOneWidget);
   });
 
+  testWidgets('saves new events only to writable synced calendars', (
+    WidgetTester tester,
+  ) async {
+    final calls = _mockWritableAndReadOnlyCalendars(calendarChannel);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('day-cell-empty-space-6')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('event-category-google-primary')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('event-category-holidays')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('event-title-field')),
+      'Synced event',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('done-new-event-button')));
+    await tester.pumpAndSettle();
+
+    final create = calls.singleWhere(
+      (call) => call.method == 'createCalendarEvent',
+    );
+    final arguments = create.arguments as Map<dynamic, dynamic>;
+    expect(arguments['calendarId'], 'google-primary');
+    expect(arguments['title'], 'Synced event');
+    expect(find.text('Event saved'), findsOneWidget);
+  });
+
+  testWidgets('edits an existing event and updates it in its calendar', (
+    WidgetTester tester,
+  ) async {
+    final calls = _mockWritableAndReadOnlyCalendars(calendarChannel);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('day-cell-event-1-0')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit event'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('event-title-field')),
+      'Renamed event',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('done-new-event-button')));
+    await tester.pumpAndSettle();
+
+    final update = calls.singleWhere(
+      (call) => call.method == 'updateCalendarEvent',
+    );
+    final arguments = update.arguments as Map<dynamic, dynamic>;
+    expect(arguments['eventId'], isNotNull);
+    expect(arguments['calendarId'], 'google-primary');
+    expect(arguments['title'], 'Renamed event');
+    expect(calls.where((c) => c.method == 'createCalendarEvent'), isEmpty);
+    expect(find.text('Event updated'), findsOneWidget);
+  });
+
+  testWidgets('events in read-only calendars open without edit actions', (
+    WidgetTester tester,
+  ) async {
+    _mockWritableAndReadOnlyCalendars(
+      calendarChannel,
+      eventCalendarId: 'holidays',
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('day-cell-event-1-0')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Event details'), findsOneWidget);
+    expect(find.byKey(const ValueKey('done-new-event-button')), findsNothing);
+    expect(find.byKey(const ValueKey('copy-event-button')), findsNothing);
+    expect(find.byKey(const ValueKey('move-event-button')), findsNothing);
+    expect(find.byKey(const ValueKey('delete-event-button')), findsNothing);
+  });
+
   testWidgets('opens and closes the settings side sheet', (
     WidgetTester tester,
   ) async {
@@ -2537,4 +2620,46 @@ void _mockBirthdays(
 Map<dynamic, dynamic> _lastSavedSettings(List<MethodCall> calls) {
   return calls.lastWhere((call) => call.method == 'saveAppSettings').arguments
       as Map<dynamic, dynamic>;
+}
+
+List<MethodCall> _mockWritableAndReadOnlyCalendars(
+  MethodChannel channel, {
+  String eventCalendarId = 'google-primary',
+}) {
+  final calls = <MethodCall>[];
+  final defaultHandler = _defaultCalendarHandler();
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return switch (call.method) {
+          'getCalendars' => <Map<String, Object?>>[
+            {
+              'id': 'google-primary',
+              'accountName': 'me@gmail.com',
+              'accountType': 'com.google',
+              'name': 'Personal',
+              'color': 0xFF2563EB,
+              'enabled': true,
+              'writable': true,
+            },
+            {
+              'id': 'holidays',
+              'accountName': 'me@gmail.com',
+              'accountType': 'com.google',
+              'name': 'Holidays',
+              'color': 0xFF16A34A,
+              'enabled': true,
+              'writable': false,
+            },
+          ],
+          'getCalendarEvents' => [
+            for (final row in _mockCalendarEventsForRequestedWeek(
+              call.arguments,
+            ))
+              {...row, 'calendarId': eventCalendarId},
+          ],
+          _ => await defaultHandler(call),
+        };
+      });
+  return calls;
 }

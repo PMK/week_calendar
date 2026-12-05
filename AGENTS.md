@@ -85,8 +85,10 @@
 ## Day And Event Sheets
 
 - Tapping a day heading opens a near-fullscreen day bottom sheet even when the day has zero or one event.
-- Tapping an event row opens an event details bottom sheet with prefilled, read-only form fields. Full editing is future work.
-- Tapping empty space in a non-overflow day cell opens a new-event bottom sheet scaffold.
+- Tapping an event row opens the edit event sheet. `Done` calls `updateCalendarEvent`; Copy/Move/Delete sit at the bottom.
+- Tapping empty space in a non-overflow day cell opens the new-event sheet. `Done` calls `createCalendarEvent`.
+- Events are written to the Android CalendarProvider as a normal app (never `CALLER_IS_SYNCADAPTER`), so rows are marked dirty and the account's sync adapter (DAVx5/Google/...) uploads them to CalDAV. After every create/update/delete, Kotlin `requestUploadSync` requests an expedited upload sync for that calendar's account. Nothing is stored only in the app.
+- `getCalendars` returns `writable` (`CALENDAR_ACCESS_LEVEL >= CAL_ACCESS_CONTRIBUTOR`). Only writable calendars appear in the event calendar picker. Events from read-only calendars open as `Event details` with no Done/Copy/Move/Delete.
 - Event form required labels use `*` for required fields.
 - `All day event` uses a switch, not a checkbox.
 - The day bottom sheet:
@@ -163,7 +165,6 @@ Latest local verification from 2026-05-09:
 ## Future Implementation Direction
 
 - Persist settings instead of storing them only in widget state.
-- Replace read-only event details/new-event sheet with editable form and validation.
 - Use a stable event model with at least:
   - `id`
   - `calendarId`

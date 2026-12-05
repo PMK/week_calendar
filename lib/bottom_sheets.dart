@@ -158,12 +158,14 @@ class _EventDetailsBottomSheet extends StatelessWidget {
   const _EventDetailsBottomSheet({
     required this.day,
     this.item,
+    this.readOnly = false,
     this.categories = const [],
     this.defaultAlertOption = _AlertOption.fifteenMinutesBefore,
   });
 
   final DateTime day;
   final _CalendarItem? item;
+  final bool readOnly;
   final List<_AvailableCalendar> categories;
   final _AlertOption defaultAlertOption;
 
@@ -175,6 +177,7 @@ class _EventDetailsBottomSheet extends StatelessWidget {
       categories: categories,
       defaultAlertOption: defaultAlertOption,
       item: event,
+      readOnly: readOnly,
     );
   }
 }
@@ -185,12 +188,16 @@ class _CreateEventBottomSheet extends StatefulWidget {
     required this.categories,
     required this.defaultAlertOption,
     this.item,
+    this.readOnly = false,
   });
 
   final DateTime day;
   final List<_AvailableCalendar> categories;
   final _AlertOption defaultAlertOption;
   final _CalendarItem? item;
+
+  /// Event lives in a read-only calendar: show it, but offer no edits.
+  final bool readOnly;
 
   @override
   State<_CreateEventBottomSheet> createState() =>
@@ -316,18 +323,25 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
                     ),
                     Expanded(
                       child: Text(
-                        widget.item == null ? 'New event' : 'Edit event',
+                        widget.item == null
+                            ? 'New event'
+                            : widget.readOnly
+                            ? 'Event details'
+                            : 'Edit event',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    FilledButton(
-                      key: const ValueKey('done-new-event-button'),
-                      onPressed: isValid ? _saveDraft : null,
-                      child: const Text('Done'),
-                    ),
+                    if (widget.readOnly)
+                      const SizedBox(width: 64)
+                    else
+                      FilledButton(
+                        key: const ValueKey('done-new-event-button'),
+                        onPressed: isValid ? _saveDraft : null,
+                        child: const Text('Done'),
+                      ),
                   ],
                 ),
               ),
@@ -339,136 +353,149 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
                     controller: _scrollController,
                     padding: const EdgeInsets.all(16),
                     children: [
-                      TextFormField(
-                        key: const ValueKey('event-title-field'),
-                        controller: _titleController,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Title *',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SwitchListTile(
-                        key: const ValueKey('event-all-day-field'),
-                        title: const Text('All day event'),
-                        value: _allDay,
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.trailing,
-                        onChanged: (value) {
-                          setState(() {
-                            _allDay = value;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      _DateTimeGrid(
-                        startDateTime: _startDateTime,
-                        endDateTime: _endDateTime,
-                        allDay: _allDay,
-                        onPickStartDate: () => _pickDate(isStart: true),
-                        onPickStartTime: () => _pickTime(isStart: true),
-                        onPickEndDate: () => _pickDate(isStart: false),
-                        onPickEndTime: () => _pickTime(isStart: false),
-                      ),
-                      const SizedBox(height: 16),
-                      widget.categories.isEmpty
-                          ? InputDecorator(
-                              key: const ValueKey('event-category-empty-field'),
+                      IgnorePointer(
+                        ignoring: widget.readOnly,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextFormField(
+                              key: const ValueKey('event-title-field'),
+                              controller: _titleController,
+                              textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
-                                labelText: 'Calendar *',
+                                labelText: 'Title *',
                                 border: OutlineInputBorder(),
                               ),
-                              child: const Text(
-                                'No writable calendar selected',
-                              ),
-                            )
-                          : InputDecorator(
+                            ),
+                            const SizedBox(height: 12),
+                            SwitchListTile(
+                              key: const ValueKey('event-all-day-field'),
+                              title: const Text('All day event'),
+                              value: _allDay,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.trailing,
+                              onChanged: (value) {
+                                setState(() {
+                                  _allDay = value;
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 8),
+                            _DateTimeGrid(
+                              startDateTime: _startDateTime,
+                              endDateTime: _endDateTime,
+                              allDay: _allDay,
+                              onPickStartDate: () => _pickDate(isStart: true),
+                              onPickStartTime: () => _pickTime(isStart: true),
+                              onPickEndDate: () => _pickDate(isStart: false),
+                              onPickEndTime: () => _pickTime(isStart: false),
+                            ),
+                            const SizedBox(height: 16),
+                            widget.categories.isEmpty
+                                ? InputDecorator(
+                                    key: const ValueKey(
+                                      'event-category-empty-field',
+                                    ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Calendar *',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    child: const Text(
+                                      'No writable calendar selected',
+                                    ),
+                                  )
+                                : InputDecorator(
+                                    decoration: const InputDecoration(
+                                      labelText: 'Calendar *',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    child: _CategoryPicker(
+                                      categories: widget.categories,
+                                      selectedCategoryId: _selectedCategoryId,
+                                      onSelected: _selectCategory,
+                                    ),
+                                  ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              key: const ValueKey('event-location-field'),
+                              controller: _locationController,
+                              textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
-                                labelText: 'Calendar *',
+                                labelText: 'Location',
                                 border: OutlineInputBorder(),
                               ),
-                              child: _CategoryPicker(
-                                categories: widget.categories,
-                                selectedCategoryId: _selectedCategoryId,
-                                onSelected: _selectCategory,
+                            ),
+                            const SizedBox(height: 12),
+                            _PickerField(
+                              key: const ValueKey('event-alert-field'),
+                              label: 'Alert',
+                              value: _alertOption.label,
+                              onTap: () => _showAlertDialog(primary: true),
+                            ),
+                            const SizedBox(height: 12),
+                            _PickerField(
+                              key: const ValueKey('event-second-alert-field'),
+                              label: 'Second alert',
+                              value: _secondAlertOption.label,
+                              onTap: () => _showAlertDialog(primary: false),
+                            ),
+                            const SizedBox(height: 12),
+                            _PickerField(
+                              key: const ValueKey('event-repeat-field'),
+                              label: 'Repeat',
+                              value: _repeatOption.label,
+                              onTap: _showRepeatDialog,
+                            ),
+                            if (_repeatOption == _RepeatOption.custom) ...[
+                              const SizedBox(height: 12),
+                              _buildCustomRepeatFields(),
+                            ],
+                            if (_repeatOption != _RepeatOption.never) ...[
+                              const SizedBox(height: 12),
+                              SwitchListTile(
+                                key: const ValueKey('event-end-repeat-switch'),
+                                title: const Text('End repeat'),
+                                value: _endRepeat,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.trailing,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _endRepeat = value;
+                                  });
+                                },
+                              ),
+                              if (_endRepeat)
+                                _PickerField(
+                                  key: const ValueKey(
+                                    'event-repeat-end-date-field',
+                                  ),
+                                  label: 'End repeat date *',
+                                  value: _dateFieldLabel(
+                                    _repeatEndDate ?? _startDateTime,
+                                  ),
+                                  onTap: _pickRepeatEndDate,
+                                ),
+                            ],
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              key: const ValueKey('event-notes-field'),
+                              controller: _notesController,
+                              minLines: 4,
+                              maxLines: 8,
+                              decoration: const InputDecoration(
+                                labelText: 'Notes',
+                                border: OutlineInputBorder(),
                               ),
                             ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        key: const ValueKey('event-location-field'),
-                        controller: _locationController,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Location',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _PickerField(
-                        key: const ValueKey('event-alert-field'),
-                        label: 'Alert',
-                        value: _alertOption.label,
-                        onTap: () => _showAlertDialog(primary: true),
-                      ),
-                      const SizedBox(height: 12),
-                      _PickerField(
-                        key: const ValueKey('event-second-alert-field'),
-                        label: 'Second alert',
-                        value: _secondAlertOption.label,
-                        onTap: () => _showAlertDialog(primary: false),
-                      ),
-                      const SizedBox(height: 12),
-                      _PickerField(
-                        key: const ValueKey('event-repeat-field'),
-                        label: 'Repeat',
-                        value: _repeatOption.label,
-                        onTap: _showRepeatDialog,
-                      ),
-                      if (_repeatOption == _RepeatOption.custom) ...[
-                        const SizedBox(height: 12),
-                        _buildCustomRepeatFields(),
-                      ],
-                      if (_repeatOption != _RepeatOption.never) ...[
-                        const SizedBox(height: 12),
-                        SwitchListTile(
-                          key: const ValueKey('event-end-repeat-switch'),
-                          title: const Text('End repeat'),
-                          value: _endRepeat,
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.trailing,
-                          onChanged: (value) {
-                            setState(() {
-                              _endRepeat = value;
-                            });
-                          },
-                        ),
-                        if (_endRepeat)
-                          _PickerField(
-                            key: const ValueKey('event-repeat-end-date-field'),
-                            label: 'End repeat date *',
-                            value: _dateFieldLabel(
-                              _repeatEndDate ?? _startDateTime,
-                            ),
-                            onTap: _pickRepeatEndDate,
-                          ),
-                      ],
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const ValueKey('event-notes-field'),
-                        controller: _notesController,
-                        minLines: 4,
-                        maxLines: 8,
-                        decoration: const InputDecoration(
-                          labelText: 'Notes',
-                          border: OutlineInputBorder(),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              if (widget.item != null) ...[
+              if (widget.item != null && !widget.readOnly) ...[
                 const Divider(height: 1),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),

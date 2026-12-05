@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_background">#F21B1B21</color>
+    <color name="widget_text">#E4E1E9</color>
+    <color name="widget_text_secondary">#C6C5D0</color>
+    <color name="widget_accent">#BAC3FF</color>
+    <color name="widget_today">#343A5C</color>
+    <color name="widget_divider">#33E4E1E9</color>
+    <style name="WidgetConfigTheme" parent="@android:style/Theme.DeviceDefault.Dialog">
+        <item name="android:windowMinWidthMajor">90%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+    </style>
+</resources>

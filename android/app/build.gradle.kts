@@ -64,6 +64,10 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
+    }
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -72,4 +76,10 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Test-only: JVM unit tests for the home screen widget logic.
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.3")
 }

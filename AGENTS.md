@@ -87,6 +87,21 @@
 - Events are filtered by enabled calendar IDs; changing the selection reloads weeks in place.
 - Newly selected calendars are passed to `requestCalendarSync(calendarIds)`, which sets `VISIBLE = 1` (Android `Instances` queries from apps skip hidden calendars) and `SYNC_EVENTS = 1` (unsynced calendars have no local events), then syncs only accounts that were not syncing. Deselecting never changes Android calendar flags. See GitHub issue #1.
 
+## Home Screen Widgets
+
+- Widgets are native Android (Kotlin `RemoteViews`) in `android/app/src/main/kotlin/com/pmk/week_calendar/widget/`; they read `CalendarContract.Instances` directly and do not start Flutter.
+- `WidgetLogic.kt` holds all pure logic (layout choice, dots, short labels, up-next selection, day items, labels, row fitting, week start, ISO week, next refresh). Keep it free of Android APIs; it is unit tested with JUnit 6 in `android/app/src/test/.../WidgetLogicTest.kt` (`cd android && ./gradlew :app:testDebugUnitTest`).
+- Sizes come from `OPTION_APPWIDGET_MIN_WIDTH` x `OPTION_APPWIDGET_MAX_HEIGHT` (portrait). Shared provider plumbing is `CalendarWidgetProvider`; shared views are in `WidgetViews`.
+- `Up next` widget (`UpNextWidgetProvider`), one row high, horizontal resize only (1x1, 2x1 and wider):
+  - Width < 110dp (1x1): short when label (`14:00`, `Now`, `Tmrw 09:00`, `All day`) and the title, no color bar, tighter padding.
+  - Width < 220dp (2x1): `UP NEXT · Today 14:00` / `Now · until 15:00`, title, calendar color bar. Next = first timed item not yet ended, else first all-day item.
+  - Wider: next item left; right column is `Tomorrow` (tomorrow's items) when "Show tomorrow in widget" is on, else `Later` (next upcoming timed items with day labels). One line per item, only as many as fit.
+- `Week view` widget (`WeekWidgetProvider`), 2x1 minimum, resizable both ways, follows the app's week start setting:
+  - Height < 136dp (one row): 7-day strip with weekday (one letter below 250dp width), date, up to 3 item color dots (2 below 250dp) and `+N`; today highlighted.
+  - Taller: compact grid (`Week <n>`, 3-left/4-right days, day title left of its items, today highlighted, overflow as `+N more`, 1dp grid lines between days and columns).
+- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by both widgets): calendars (all checked = all calendars, including new ones) and, for Up next only, "Show tomorrow in widget" (default on). Stored in `week_calendar_widgets` prefs.
+- Refresh: `updatePeriodMillis` 30 min, an inexact alarm per provider at the next start/end/midnight (`WidgetRefresh.scheduleAt`), and `WidgetRefresh.updateAll` after app writes and in `MainActivity.onPause`. Tapping a widget opens the app.
+
 ## Day And Event Sheets
 
 - Tapping a day heading opens a near-fullscreen day bottom sheet even when the day has zero or one event.

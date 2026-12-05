@@ -8,6 +8,7 @@ import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import com.pmk.week_calendar.widget.WidgetRefresh
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -59,6 +60,12 @@ class MainActivity : FlutterActivity() {
     override fun onStop() {
         LauncherIconManager.onActivityStopped(this)
         super.onStop()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Settings like week start or calendar changes should reach widgets too.
+        WidgetRefresh.updateAll(this)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -1072,6 +1079,7 @@ class MainActivity : FlutterActivity() {
     // Writes without CALLER_IS_SYNCADAPTER mark the event dirty; this asks the
     // account's sync adapter (DAVx5, Google, ...) to upload it to the server now.
     private fun requestUploadSync(calendarId: Long) {
+        WidgetRefresh.updateAll(this)
         try {
             contentResolver.query(
                 ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, calendarId),

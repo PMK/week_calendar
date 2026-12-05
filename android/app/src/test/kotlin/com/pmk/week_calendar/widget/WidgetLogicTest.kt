@@ -1,0 +1,198 @@
+package com.pmk.week_calendar.widget
+
+import java.util.Calendar
+import java.util.TimeZone
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class WidgetLogicTest {
+    private val tz: TimeZone = TimeZone.getTimeZone("Europe/Amsterdam")
+
+    private fun at(year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0): Long =
+        Calendar.getInstance(tz).apply {
+            clear()
+            set(year, month - 1, day, hour, minute)
+        }.timeInMillis
+
+    private fun utcDay(year: Int, month: Int, day: Int): Long =
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, month - 1, day)
+        }.timeInMillis
+
+    private fun timed(title: String, begin: Long, minutes: Int = 60) =
+        WidgetEvent(title, begin, begin + minutes * 60_000L, allDay = false, color = 0)
+
+    private fun allDay(title: String, year: Int, month: Int, day: Int, days: Int = 1) =
+        WidgetEvent(
+            title,
+            utcDay(year, month, day),
+            utcDay(year, month, day) + days * 86_400_000L,
+            allDay = true,
+            color = 0,
+        )
+
+    // Thursday 2026-12-03 10:30 local.
+    private val now = at(2026, 12, 3, 10, 30)
+
+    @Test
+    fun `up next layout follows width only`() {
+        assertEquals(UpNextLayout.TINY, WidgetLogic.upNextLayoutFor(70))
+        assertEquals(UpNextLayout.SMALL, WidgetLogic.upNextLayoutFor(110))
+        assertEquals(UpNextLayout.SMALL, WidgetLogic.upNextLayoutFor(219))
+        assertEquals(UpNextLayout.WIDE, WidgetLogic.upNextLayoutFor(220))
+    }
+
+    @Test
+    fun `week layout is a strip on one row and a grid when taller`() {
+        assertEquals(WeekLayout.STRIP, WidgetLogic.weekLayoutFor(104))
+        assertEquals(WeekLayout.STRIP, WidgetLogic.weekLayoutFor(135))
+        assertEquals(WeekLayout.GRID, WidgetLogic.weekLayoutFor(136))
+        assertEquals(WeekLayout.GRID, WidgetLogic.weekLayoutFor(300))
+    }
+
+    @Test
+    fun `dots keep the first colors and count the rest`() {
+        val items = (1..5).map { WidgetEvent("e$it", 0, 1, false, it) }
+        assertEquals(listOf(1, 2, 3) to 2, WidgetLogic.dots(items))
+        assertEquals(listOf(1, 2) to 0, WidgetLogic.dots(items.take(2)))
+        assertEquals(listOf(1, 2) to 3, WidgetLogic.dots(items, max = 2))
+    }
+
+    @Test
+    fun `short labels fit a one by one widget`() {
+        assertEquals("14:00", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 3, 14)), now, tz))
+        assertEquals("Tmrw 09:00", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 4, 9)), now, tz))
+        assertEquals("Now", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 3, 10)), now, tz))
+        assertEquals("Mon 09:00", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 7, 9)), now, tz))
+        assertEquals("All day", WidgetLogic.shortWhenLabel(allDay("a", 2026, 12, 3), now, tz))
+        assertEquals("Tmrw", WidgetLogic.shortWhenLabel(allDay("a", 2026, 12, 4), now, tz))
+    }
+
+    @Test
+    fun `rows that fit never drop below the minimum`() {
+        assertEquals(4, WidgetLogic.rowsThatFit(120, 40))
+        assertEquals(1, WidgetLogic.rowsThatFit(30, 40))
+        assertEquals(2, WidgetLogic.rowsThatFit(30, 40, min = 2))
+    }
+
+    @Test
+    fun `up next prefers ongoing or next timed item over all-day`() {
+        val events = listOf(
+            allDay("Holiday", 2026, 12, 3),
+            timed("Ended", at(2026, 12, 3, 8)),
+            timed("Ongoing", at(2026, 12, 3, 10)),
+            timed("Later", at(2026, 12, 3, 14)),
+        )
+        assertEquals("Ongoing", WidgetLogic.upNext(events, now)?.title)
+        assertEquals(
+            "Now · until 11:00",
+            WidgetLogic.whenLabel(WidgetLogic.upNext(events, now)!!, now, tz),
+        )
+    }
+
+    @Test
+    fun `up next falls back to all-day and is null when nothing is ahead`() {
+        assertEquals(
+            "Holiday",
+            WidgetLogic.upNext(listOf(allDay("Holiday", 2026, 12, 4)), now)?.title,
+        )
+        assertNull(WidgetLogic.upNext(listOf(timed("Ended", at(2026, 12, 3, 8))), now))
+    }
+
+    @Test
+    fun `items on a day put all-day first and respect UTC all-day dates`() {
+        val events = listOf(
+            timed("Standup", at(2026, 12, 4, 9)),
+            allDay("Pay rent", 2026, 12, 4),
+            timed("Late", at(2026, 12, 4, 23, 30), minutes = 60), // runs past midnight
+            timed("Thursday", at(2026, 12, 3, 9)),
+        )
+        val friday = 20261204
+        assertEquals(
+            listOf("Pay rent", "Standup", "Late"),
+            WidgetLogic.itemsOn(events, friday, tz).map { it.title },
+        )
+        assertEquals(
+            listOf("Late"),
+            WidgetLogic.itemsOn(events, 20261205, tz).map { it.title },
+        )
+        // An all-day event ending at the next UTC midnight does not leak into it.
+        assertEquals(emptyList<WidgetEvent>(), WidgetLogic.itemsOn(listOf(allDay("x", 2026, 12, 3)), friday, tz))
+    }
+
+    @Test
+    fun `upcoming after next skips the next item and all-day items`() {
+        val next = timed("Next", at(2026, 12, 3, 11))
+        val events = listOf(
+            next,
+            timed("Gym", at(2026, 12, 3, 16)),
+            allDay("Holiday", 2026, 12, 4),
+            timed("Standup", at(2026, 12, 4, 9)),
+            timed("Lunch", at(2026, 12, 4, 12)),
+        )
+        assertEquals(
+            listOf("Gym", "Standup"),
+            WidgetLogic.upcomingAfter(events, next, now, 2).map { it.title },
+        )
+    }
+
+    @Test
+    fun `labels use today, tomorrow and weekdays`() {
+        assertEquals("Today 14:00", WidgetLogic.whenLabel(timed("a", at(2026, 12, 3, 14)), now, tz))
+        assertEquals("Tomorrow 09:05", WidgetLogic.whenLabel(timed("a", at(2026, 12, 4, 9, 5)), now, tz))
+        assertEquals("Mon 09:00", WidgetLogic.whenLabel(timed("a", at(2026, 12, 7, 9)), now, tz))
+        assertEquals("Tomorrow · All day", WidgetLogic.whenLabel(allDay("a", 2026, 12, 4), now, tz))
+        assertEquals("Today · All day", WidgetLogic.whenLabel(allDay("a", 2026, 12, 3), now, tz))
+        assertEquals(
+            "Tomorrow 09:00 Standup",
+            WidgetLogic.rowText(timed("Standup", at(2026, 12, 4, 9)), tz, withDay = true, now = now),
+        )
+        assertEquals("Pay rent", WidgetLogic.rowText(allDay("Pay rent", 2026, 12, 4), tz))
+    }
+
+    @Test
+    fun `day rows collapse overflow into a more line or a count`() {
+        val items = listOf(
+            timed("A", at(2026, 12, 4, 9)),
+            timed("B", at(2026, 12, 4, 10)),
+            timed("C", at(2026, 12, 4, 11)),
+        )
+        assertEquals(
+            listOf("09:00 A", "10:00 B", "11:00 C"),
+            WidgetLogic.dayRows(items, 3, tz).map { it.second },
+        )
+        val two = WidgetLogic.dayRows(items, 2, tz)
+        assertEquals(listOf("09:00 A", "+2 more"), two.map { it.second })
+        assertNull(two.last().first)
+        assertEquals(listOf("09:00 A +2"), WidgetLogic.dayRows(items, 1, tz).map { it.second })
+        assertEquals(emptyList<Pair<WidgetEvent?, String>>(), WidgetLogic.dayRows(emptyList(), 2, tz))
+    }
+
+    @Test
+    fun `week start follows Monday or Sunday setting`() {
+        assertEquals(at(2026, 11, 30), WidgetLogic.weekStart(now, tz, startsOnSunday = false))
+        assertEquals(at(2026, 11, 29), WidgetLogic.weekStart(now, tz, startsOnSunday = true))
+        val sunday = at(2026, 12, 6, 12)
+        assertEquals(at(2026, 11, 30), WidgetLogic.weekStart(sunday, tz, startsOnSunday = false))
+        assertEquals(at(2026, 12, 6), WidgetLogic.weekStart(sunday, tz, startsOnSunday = true))
+    }
+
+    @Test
+    fun `iso week numbers handle year boundaries`() {
+        assertEquals(49, WidgetLogic.isoWeek(now, tz))
+        assertEquals(53, WidgetLogic.isoWeek(at(2026, 12, 31), tz))
+        assertEquals(53, WidgetLogic.isoWeek(at(2027, 1, 3), tz))
+        assertEquals(1, WidgetLogic.isoWeek(at(2027, 1, 4), tz))
+    }
+
+    @Test
+    fun `next refresh is the nearest boundary, midnight or at least a minute away`() {
+        val events = listOf(timed("Next", at(2026, 12, 3, 11)))
+        assertEquals(at(2026, 12, 3, 11), WidgetLogic.nextRefresh(events, now, tz))
+        assertEquals(at(2026, 12, 4), WidgetLogic.nextRefresh(emptyList(), now, tz))
+        val soon = listOf(timed("Soon", now + 10_000L))
+        assertEquals(now + 60_000L, WidgetLogic.nextRefresh(soon, now, tz))
+    }
+}

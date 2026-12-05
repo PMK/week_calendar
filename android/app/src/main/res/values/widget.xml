@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_background">#F2F7F8FF</color>
+    <color name="widget_text">#1B1B21</color>
+    <color name="widget_text_secondary">#5B5D72</color>
+    <color name="widget_accent">#3F51B5</color>
+    <color name="widget_today">#DDE1FF</color>
+    <color name="widget_divider">#291B1B21</color>
+    <string name="up_next_widget_description">Your next calendar item; made wider it adds tomorrow.</string>
+    <string name="week_widget_description">This week at a glance; made taller it shows every day\'s items.</string>
+    <style name="WidgetConfigTheme" parent="@android:style/Theme.DeviceDefault.Light.Dialog">
+        <item name="android:windowMinWidthMajor">90%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+    </style>
+</resources>

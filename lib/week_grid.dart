@@ -5,6 +5,8 @@ class _WeekGrid extends StatelessWidget {
     required this.weekStart,
     required this.eventsByDate,
     required this.birthdays,
+    required this.tasks,
+    required this.toggleTask,
     required this.showEndTimeDisplay,
     required this.selectedSearchResult,
     required this.openDay,
@@ -19,6 +21,8 @@ class _WeekGrid extends StatelessWidget {
   final DateTime weekStart;
   final Map<String, List<_CalendarItem>> eventsByDate;
   final List<_Birthday> birthdays;
+  final List<_Task> tasks;
+  final ValueChanged<_Task> toggleTask;
   final bool showEndTimeDisplay;
   final _SearchResult? selectedSearchResult;
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
@@ -42,6 +46,8 @@ class _WeekGrid extends StatelessWidget {
           compact: true,
           eventsByDate: eventsByDate,
           birthdays: birthdays,
+          tasks: tasks,
+          toggleTask: toggleTask,
           showEndTimeDisplay: showEndTimeDisplay,
           selectedSearchResult: selectedSearchResult,
           openDay: openDay,
@@ -63,6 +69,8 @@ class _WeekGrid extends StatelessWidget {
               days: days.take(3).toList(),
               eventsByDate: eventsByDate,
               birthdays: birthdays,
+              tasks: tasks,
+              toggleTask: toggleTask,
               showEndTimeDisplay: showEndTimeDisplay,
               selectedSearchResult: selectedSearchResult,
               openDay: openDay,
@@ -77,6 +85,8 @@ class _WeekGrid extends StatelessWidget {
               days: days.skip(3).toList(),
               eventsByDate: eventsByDate,
               birthdays: birthdays,
+              tasks: tasks,
+              toggleTask: toggleTask,
               showEndTimeDisplay: showEndTimeDisplay,
               selectedSearchResult: selectedSearchResult,
               openDay: openDay,
@@ -116,6 +126,8 @@ class _DayColumn extends StatelessWidget {
     this.compact = false,
     required this.eventsByDate,
     required this.birthdays,
+    required this.tasks,
+    required this.toggleTask,
     required this.showEndTimeDisplay,
     required this.selectedSearchResult,
     required this.openDay,
@@ -129,6 +141,8 @@ class _DayColumn extends StatelessWidget {
   final bool compact;
   final Map<String, List<_CalendarItem>> eventsByDate;
   final List<_Birthday> birthdays;
+  final List<_Task> tasks;
+  final ValueChanged<_Task> toggleTask;
   final bool showEndTimeDisplay;
   final _SearchResult? selectedSearchResult;
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
@@ -149,6 +163,8 @@ class _DayColumn extends StatelessWidget {
               compact: compact,
               events: eventsByDate[_dateKey(day)] ?? const [],
               birthdays: _birthdaysOn(birthdays, day),
+              tasks: _tasksOn(tasks, day),
+              toggleTask: toggleTask,
               showEndTimeDisplay: showEndTimeDisplay,
               selectedSearchResult: selectedSearchResult,
               openDay: openDay,
@@ -168,6 +184,8 @@ class _DayCell extends StatelessWidget {
     required this.day,
     required this.events,
     required this.birthdays,
+    required this.tasks,
+    required this.toggleTask,
     required this.showEndTimeDisplay,
     required this.selectedSearchResult,
     required this.openDay,
@@ -183,6 +201,8 @@ class _DayCell extends StatelessWidget {
   final DateTime day;
   final List<_CalendarItem> events;
   final List<_Birthday> birthdays;
+  final List<_Task> tasks;
+  final ValueChanged<_Task> toggleTask;
   final bool showEndTimeDisplay;
   final _SearchResult? selectedSearchResult;
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
@@ -199,7 +219,8 @@ class _DayCell extends StatelessWidget {
     final backgroundColor = isToday
         ? colorScheme.primaryContainer
         : colorScheme.surface;
-    final hasOverflowEvents = birthdays.length + events.length > 3;
+    final hasOverflowEvents =
+        birthdays.length + tasks.length + events.length > 3;
     final transferDateSelected = selectTransferDate;
     final headingColor = isToday
         ? colorScheme.onPrimaryContainer
@@ -302,7 +323,8 @@ class _DayCell extends StatelessWidget {
                         child: ListView.separated(
                           padding: EdgeInsets.zero,
                           physics: const NeverScrollableScrollPhysics(),
-                          itemCount: birthdays.length + events.length,
+                          itemCount:
+                              birthdays.length + tasks.length + events.length,
                           separatorBuilder: (context, index) {
                             return const SizedBox(height: 6);
                           },
@@ -323,7 +345,25 @@ class _DayCell extends StatelessWidget {
                                 ),
                               );
                             }
-                            final index = itemIndex - birthdays.length;
+                            final taskIndex = itemIndex - birthdays.length;
+                            if (taskIndex < tasks.length) {
+                              final task = tasks[taskIndex];
+                              return GestureDetector(
+                                key: ValueKey(
+                                  'day-cell-task-${day.weekday}-$taskIndex',
+                                ),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  if (transferDateSelected != null) {
+                                    transferDateSelected(day);
+                                  } else {
+                                    toggleTask(task);
+                                  }
+                                },
+                                child: _TaskRow(task: task),
+                              );
+                            }
+                            final index = taskIndex - tasks.length;
                             return GestureDetector(
                               key: ValueKey(
                                 'day-cell-event-${day.weekday}-$index',
@@ -747,6 +787,123 @@ List<_Birthday> _birthdaysOn(List<_Birthday> birthdays, DateTime day) {
     for (final birthday in birthdays)
       if (birthday.occursOn(day)) birthday,
   ];
+}
+
+/// A task with a due date, read from Tasks.org/OpenTasks (synced by DAVx5).
+class _Task {
+  const _Task({
+    required this.id,
+    required this.authority,
+    required this.title,
+    required this.due,
+    required this.allDay,
+    required this.completed,
+    this.color,
+  });
+
+  final String id;
+  final String authority;
+  final String title;
+  final DateTime due;
+  final bool allDay;
+  final bool completed;
+  final Color? color;
+
+  _Task withCompleted(bool value) => _Task(
+    id: id,
+    authority: authority,
+    title: title,
+    due: due,
+    allDay: allDay,
+    completed: value,
+    color: color,
+  );
+
+  bool isSameTask(_Task other) =>
+      id == other.id && authority == other.authority;
+}
+
+/// Tasks due on [day]: all-day tasks first, then by due time.
+List<_Task> _tasksOn(List<_Task> tasks, DateTime day) {
+  return [
+    for (final task in tasks)
+      if (_isSameDay(task.due, day)) task,
+  ]..sort((a, b) {
+    if (a.allDay != b.allDay) {
+      return a.allDay ? -1 : 1;
+    }
+    return a.due.compareTo(b.due);
+  });
+}
+
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({required this.task});
+
+  final _Task task;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textColor = task.completed
+        ? colorScheme.onSurfaceVariant
+        : colorScheme.onSurface;
+    final time = task.allDay
+        ? null
+        : '${task.due.hour.toString().padLeft(2, '0')}:'
+              '${task.due.minute.toString().padLeft(2, '0')}';
+
+    return Semantics(
+      label:
+          '${task.completed ? 'Completed task' : 'Task'}'
+          '${time == null ? '' : ' $time'}: ${task.title}',
+      button: true,
+      excludeSemantics: true,
+      child: SizedBox(
+        height: _CalendarItemRow.height,
+        child: Row(
+          children: [
+            Icon(
+              task.completed
+                  ? Icons.check_circle
+                  : Icons.radio_button_unchecked,
+              key: ValueKey(
+                task.completed ? 'task-completed-icon' : 'task-open-icon',
+              ),
+              size: _CalendarItemRow.height,
+              color: task.color ?? colorScheme.primary,
+            ),
+            const SizedBox(width: 6),
+            if (time != null) ...[
+              Text(
+                time,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Expanded(
+              child: Text(
+                task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  decoration: task.completed
+                      ? TextDecoration.lineThrough
+                      : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _BirthdayRow extends StatelessWidget {

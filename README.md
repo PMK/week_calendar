@@ -18,6 +18,7 @@ A calendar app showing the week view with CalDAV, Google Calendar, Samsung Calen
 - **Your calendars, synced**: reads and writes the calendars already on your phone. Events are saved to Android's calendar storage and uploaded by your sync app right away; nothing is kept only in the app.
 - **Create, edit, copy, move, delete**: tap a day to add an event, tap an event to edit it. Long-press an event to copy or move it to another day, or delete it (with confirmation). Repeating events and alerts are supported. Read-only calendars (e.g. holidays) are view-only.
 - **Birthdays**: optional, from your synced contacts, with age.
+- **Tasks**: optional, CalDAV tasks synced by DAVx⁵ into [Tasks.org](https://tasks.org/) or OpenTasks show on their due date; tap to tick one off.
 - **Search**: pull down on the week to search nearby weeks.
 - **Week number in the app icon**: optional.
 - **Personal**: Monday or Sunday week start, 6 themes, 4 text sizes, end times on or off, default alert.
@@ -33,6 +34,7 @@ Google Calendar, Samsung Calendar, Outlook / Exchange / Office 365 and any CalDA
 | --- | --- |
 | Calendar (read/write) | Show, create and change events |
 | Contacts (read) | Birthdays, only when turned on |
+| Tasks (read/write) | Tasks.org / OpenTasks tasks, only when turned on |
 | Sync stats | Wait for a refresh to finish |
 | Vibrate | Feedback on pull to refresh and long-press |
 | Run at startup | Keep the week number icon current |

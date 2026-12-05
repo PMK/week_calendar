@@ -70,6 +70,8 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   var _weekLayout = _WeekLayout.columns;
   var _showWeekNumberInIcon = false;
   var _showBirthdays = false;
+  var _showTasks = false;
+  var _tasks = const <_Task>[];
   var _birthdays = const <_Birthday>[];
   var _defaultAlertOption = _AlertOption.fifteenMinutesBefore;
   var _calendarAccountsForSettings = const <_CalendarAccount>[];
@@ -230,6 +232,8 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
                             layout: _weekLayout,
                             eventsByDate: _eventsForWeek(weekStart),
                             birthdays: _birthdays,
+                            tasks: _tasks,
+                            toggleTask: _toggleTask,
                             showEndTimeDisplay: _showEndTimeDisplay,
                             selectedSearchResult: _selectedSearchResult,
                             openDay: _showDayEventsBottomSheet,
@@ -291,6 +295,8 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
             day: day,
             events: events,
             birthdays: _birthdaysOn(_birthdays, day),
+            tasks: _tasksOn(_tasks, day),
+            toggleTask: _toggleTask,
             openEvent: (item) {
               Navigator.of(context).pop();
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -743,6 +749,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _weekLayout = settings.weekLayout;
         _showWeekNumberInIcon = settings.showWeekNumberInIcon;
         _showBirthdays = settings.showBirthdays;
+        _showTasks = settings.showTasks;
         _defaultAlertOption = settings.defaultAlertOption;
         _themePreferenceNotifier.value = settings.themePreference;
 
@@ -767,6 +774,105 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     if (mounted && _showBirthdays) {
       await _setShowBirthdays(true);
     }
+    if (mounted && _showTasks) {
+      await _setShowTasks(true);
+    }
+  }
+
+  /// Loads tasks when enabled. Returns the resulting toggle state: on any
+  /// error the toggle is switched off and the error is shown in an alert.
+  Future<bool> _setShowTasks(bool enabled) async {
+    if (!enabled) {
+      setState(() {
+        _showTasks = false;
+        _tasks = const [];
+      });
+      _saveSettings();
+      return false;
+    }
+
+    String? errorMessage;
+    var tasks = const <_Task>[];
+    try {
+      tasks = await _calendarSyncGateway.getTasks();
+    } on PlatformException catch (error) {
+      errorMessage = error.message ?? 'Tasks could not be loaded.';
+    } on MissingPluginException {
+      errorMessage = 'Tasks are not supported on this device.';
+    } catch (error) {
+      errorMessage = 'Tasks could not be loaded: $error';
+    }
+
+    if (!mounted) {
+      return false;
+    }
+
+    final isEnabled = errorMessage == null;
+    setState(() {
+      _showTasks = isEnabled;
+      _tasks = tasks;
+    });
+    _saveSettings();
+
+    if (errorMessage != null) {
+      _showUnavailableDialog(
+        key: const ValueKey('tasks-error-dialog'),
+        title: 'Tasks unavailable',
+        message: errorMessage,
+      );
+    }
+    return isEnabled;
+  }
+
+  /// Ticks a task off (or reopens it) in the task app, then DAVx5 uploads it.
+  Future<void> _toggleTask(_Task task) async {
+    final updated = task.withCompleted(!task.completed);
+    void replace(_Task next) {
+      setState(() {
+        _tasks = [
+          for (final existing in _tasks)
+            existing.isSameTask(next) ? next : existing,
+        ];
+      });
+    }
+
+    replace(updated);
+    try {
+      await _calendarSyncGateway.setTaskCompleted(updated);
+    } catch (_) {
+      if (mounted) {
+        replace(task);
+        _showMessage('Task could not be updated.');
+      }
+    }
+  }
+
+  void _showUnavailableDialog({
+    required Key key,
+    required String title,
+    required String message,
+  }) {
+    // Not awaited so the switch flips off behind the alert right away.
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            key: key,
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                },
+                child: const Text('OK'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   /// Loads birthdays when enabled. Returns the resulting toggle state: on any
@@ -805,26 +911,10 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     _saveSettings();
 
     if (errorMessage != null) {
-      // Not awaited so the switch flips off behind the alert right away.
-      unawaited(
-        showDialog<void>(
-          context: context,
-          builder: (context) {
-            return AlertDialog(
-              key: const ValueKey('birthdays-error-dialog'),
-              title: const Text('Birthdays unavailable'),
-              content: Text(errorMessage!),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
-                  child: const Text('OK'),
-                ),
-              ],
-            );
-          },
-        ),
+      _showUnavailableDialog(
+        key: const ValueKey('birthdays-error-dialog'),
+        title: 'Birthdays unavailable',
+        message: errorMessage,
       );
     }
     return isEnabled;
@@ -841,6 +931,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           weekLayout: _weekLayout,
           showWeekNumberInIcon: _showWeekNumberInIcon,
           showBirthdays: _showBirthdays,
+          showTasks: _showTasks,
           defaultAlertOption: _defaultAlertOption,
           hasEnabledCalendarIds: true,
           enabledCalendarIds: Set<String>.of(_enabledCalendarIds),
@@ -871,6 +962,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           showEndTimeDisplay: _showEndTimeDisplay,
           showWeekNumberInIcon: _showWeekNumberInIcon,
           showBirthdays: _showBirthdays,
+          showTasks: _showTasks,
           defaultAlertOption: _defaultAlertOption,
           appVersion: _appVersion,
           loadCalendarAccounts: _loadCalendarAccountsForSettings,
@@ -937,6 +1029,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
             unawaited(_syncLauncherIconWithCurrentWeek());
           },
           onShowBirthdaysChanged: _setShowBirthdays,
+          onShowTasksChanged: _setShowTasks,
           onDefaultAlertOptionChanged: (defaultAlertOption) {
             setState(() {
               _defaultAlertOption = defaultAlertOption;
@@ -979,6 +1072,9 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     await _reloadAllWeeks();
     if (mounted && _showBirthdays) {
       await _setShowBirthdays(true);
+    }
+    if (mounted && _showTasks) {
+      await _setShowTasks(true);
     }
   }
 
@@ -1919,6 +2015,41 @@ class _CalendarSyncGateway {
     ];
   }
 
+  Future<List<_Task>> getTasks() async {
+    final rows =
+        await _channel.invokeListMethod<Map<dynamic, dynamic>>('getTasks') ??
+        const [];
+
+    return [
+      for (final row in rows)
+        if (row['dueMillis'] is int) _taskFromRow(row, row['dueMillis'] as int),
+    ];
+  }
+
+  _Task _taskFromRow(Map<dynamic, dynamic> row, int dueMillis) {
+    final allDay = row['allDay'] == true;
+    final utc = DateTime.fromMillisecondsSinceEpoch(dueMillis, isUtc: true);
+    final color = row['color'];
+    return _Task(
+      id: row['id'].toString(),
+      authority: row['authority'].toString(),
+      title: row['title']?.toString() ?? '',
+      // All-day dues are stored as UTC midnight; keep that calendar date.
+      due: allDay ? DateTime(utc.year, utc.month, utc.day) : utc.toLocal(),
+      allDay: allDay,
+      completed: row['completed'] == true,
+      color: color is int ? Color(color & 0xFFFFFFFF) : null,
+    );
+  }
+
+  Future<void> setTaskCompleted(_Task task) async {
+    await _channel.invokeMethod<void>('setTaskCompleted', {
+      'authority': task.authority,
+      'id': task.id,
+      'completed': task.completed,
+    });
+  }
+
   Future<void> vibrate(int milliseconds) async {
     await _channel.invokeMethod<void>('vibrate', {
       'milliseconds': milliseconds,
@@ -2181,6 +2312,7 @@ class _SettingsGateway {
       ),
       showWeekNumberInIcon: row['showWeekNumberInIcon'] == true,
       showBirthdays: row['showBirthdays'] == true,
+      showTasks: row['showTasks'] == true,
       defaultAlertOption: _alertOptionFromName(
         row['defaultAlertOption']?.toString(),
       ),
@@ -2201,6 +2333,7 @@ class _SettingsGateway {
       'weekLayout': settings.weekLayout.name,
       'showWeekNumberInIcon': settings.showWeekNumberInIcon,
       'showBirthdays': settings.showBirthdays,
+      'showTasks': settings.showTasks,
       'defaultAlertOption': settings.defaultAlertOption.name,
       'enabledCalendarIds': settings.enabledCalendarIds.toList(),
     });
@@ -2243,6 +2376,7 @@ class _SavedSettings {
     this.weekLayout = _WeekLayout.columns,
     this.showWeekNumberInIcon = false,
     this.showBirthdays = false,
+    this.showTasks = false,
     this.defaultAlertOption = _AlertOption.fifteenMinutesBefore,
     this.hasEnabledCalendarIds = false,
     this.enabledCalendarIds = const {},
@@ -2255,6 +2389,7 @@ class _SavedSettings {
   final _WeekLayout weekLayout;
   final bool showWeekNumberInIcon;
   final bool showBirthdays;
+  final bool showTasks;
   final _AlertOption defaultAlertOption;
   final bool hasEnabledCalendarIds;
   final Set<String> enabledCalendarIds;

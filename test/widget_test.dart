@@ -1637,6 +1637,198 @@ void main() {
     expect(find.text("Ann Lee's 30th birthday"), findsNothing);
   });
 
+  testWidgets('show tasks loads due tasks into the week and ticks them off', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final monday = _startOfWeek(DateTime.now());
+    final tuesday = monday.add(const Duration(days: 1));
+    final defaultHandler = _defaultCalendarHandler();
+    var failUpdate = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          switch (call.method) {
+            case 'getTasks':
+              return [
+                {
+                  'id': '7',
+                  'authority': 'org.tasks.opentasks',
+                  'title': 'Call plumber',
+                  'dueMillis': monday
+                      .add(const Duration(hours: 10))
+                      .millisecondsSinceEpoch,
+                  'allDay': false,
+                  'completed': false,
+                  'color': 0xFFE11D48,
+                },
+                {
+                  'id': '8',
+                  'authority': 'org.tasks.opentasks',
+                  'title': 'Pay rent',
+                  // All-day dues are UTC midnight of the due date.
+                  'dueMillis': DateTime.utc(
+                    tuesday.year,
+                    tuesday.month,
+                    tuesday.day,
+                  ).millisecondsSinceEpoch,
+                  'allDay': true,
+                  'completed': true,
+                  'color': null,
+                },
+              ];
+            case 'setTaskCompleted':
+              if (failUpdate) {
+                throw PlatformException(code: 'TASK_UPDATE_FAILED');
+              }
+              return true;
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(calls.any((call) => call.method == 'getTasks'), isFalse);
+    expect(find.text('Call plumber'), findsNothing);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('settings-tasks-item'));
+    await tester.scrollUntilVisible(
+      toggle,
+      100,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('settings-side-sheet')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(_lastSavedSettings(calls)['showTasks'], isTrue);
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+
+    // Tasks sit above events on their due date, with time and state.
+    final mondayTask = find.byKey(const ValueKey('day-cell-task-1-0'));
+    expect(
+      find.descendant(of: mondayTask, matching: find.text('Call plumber')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: mondayTask, matching: find.text('10:00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: mondayTask,
+        matching: find.byKey(const ValueKey('task-open-icon')),
+      ),
+      findsOneWidget,
+    );
+    final tuesdayTask = find.byKey(const ValueKey('day-cell-task-2-0'));
+    expect(
+      find.descendant(of: tuesdayTask, matching: find.text('Pay rent')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: tuesdayTask,
+        matching: find.byKey(const ValueKey('task-completed-icon')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getRect(mondayTask).top,
+      lessThan(
+        tester.getRect(find.byKey(const ValueKey('day-cell-event-1-0'))).top,
+      ),
+    );
+
+    // Tapping ticks it off in the task app.
+    await tester.tap(mondayTask);
+    await tester.pumpAndSettle();
+    final update = calls.lastWhere((c) => c.method == 'setTaskCompleted');
+    expect(update.arguments, {
+      'authority': 'org.tasks.opentasks',
+      'id': '7',
+      'completed': true,
+    });
+    expect(
+      find.descendant(
+        of: mondayTask,
+        matching: find.byKey(const ValueKey('task-completed-icon')),
+      ),
+      findsOneWidget,
+    );
+
+    // A failed write is rolled back and reported.
+    failUpdate = true;
+    await tester.tap(mondayTask);
+    await tester.pumpAndSettle();
+    expect(find.text('Task could not be updated.'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: mondayTask,
+        matching: find.byKey(const ValueKey('task-completed-icon')),
+      ),
+      findsOneWidget,
+    );
+    failUpdate = false;
+
+    // The day sheet lists tasks too and ticks them off.
+    await tester.tap(find.byKey(const ValueKey('day-cell-heading-2')));
+    await tester.pumpAndSettle();
+    final sheetTask = find.byKey(const ValueKey('day-events-task-0'));
+    expect(
+      find.descendant(of: sheetTask, matching: find.text('Pay rent')),
+      findsOneWidget,
+    );
+    await tester.tap(sheetTask);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: sheetTask,
+        matching: find.byKey(const ValueKey('task-open-icon')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      (calls.lastWhere((c) => c.method == 'setTaskCompleted').arguments
+          as Map)['completed'],
+      isFalse,
+    );
+  });
+
+  testWidgets('show tasks turns off and alerts when no task app exists', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          if (call.method == 'getTasks') {
+            throw PlatformException(
+              code: 'NO_TASK_APP',
+              message: 'No task app found.',
+            );
+          }
+          if (call.method == 'getAppSettings') {
+            return <String, Object?>{'showTasks': true};
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    // Saved "on" setting that fails at startup is switched off with an alert.
+    expect(find.byKey(const ValueKey('tasks-error-dialog')), findsOneWidget);
+    expect(find.text('No task app found.'), findsOneWidget);
+    expect(_lastSavedSettings(calls)['showTasks'], isFalse);
+  });
+
   testWidgets('saved birthday setting that fails on startup is turned off', (
     WidgetTester tester,
   ) async {

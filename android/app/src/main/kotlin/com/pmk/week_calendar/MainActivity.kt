@@ -43,6 +43,8 @@ class MainActivity : FlutterActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private val contactsPermissionRequestCode = 4022
     private var pendingBirthdaysResult: MethodChannel.Result? = null
+    private val tasksPermissionRequestCode = 4023
+    private var pendingTasksResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +74,8 @@ class MainActivity : FlutterActivity() {
                 "requestCalendarPermission" -> requestCalendarPermission(result)
                 "getCalendars" -> getCalendars(result)
                 "getBirthdays" -> getBirthdays(result)
+                "getTasks" -> getTasks(result)
+                "setTaskCompleted" -> setTaskCompleted(call.arguments as? Map<*, *>, result)
                 "requestCalendarSync" -> requestCalendarSync(
                     (call.argument<List<*>>("calendarIds"))?.mapNotNull { it?.toString() },
                     result,
@@ -132,6 +136,7 @@ class MainActivity : FlutterActivity() {
             "weekLayout" to preferences.getString("weekLayout", null),
             "showWeekNumberInIcon" to preferences.getBoolean("showWeekNumberInIcon", false),
             "showBirthdays" to preferences.getBoolean("showBirthdays", false),
+            "showTasks" to preferences.getBoolean("showTasks", false),
             "defaultAlertOption" to preferences.getString("defaultAlertOption", null),
             "hasEnabledCalendarIds" to hasEnabledCalendarIds,
             "enabledCalendarIds" to preferences.getStringSet("enabledCalendarIds", emptySet())!!.toList(),
@@ -158,6 +163,7 @@ class MainActivity : FlutterActivity() {
             .putString("weekLayout", arguments["weekLayout"]?.toString())
             .putBoolean("showWeekNumberInIcon", arguments["showWeekNumberInIcon"] == true)
             .putBoolean("showBirthdays", arguments["showBirthdays"] == true)
+            .putBoolean("showTasks", arguments["showTasks"] == true)
             .putString("defaultAlertOption", arguments["defaultAlertOption"]?.toString())
             .putStringSet("enabledCalendarIds", enabledCalendarIds)
             .apply()
@@ -199,6 +205,23 @@ class MainActivity : FlutterActivity() {
                 result.error(
                     "PERMISSION_DENIED",
                     "Contacts permission is required to show birthdays.",
+                    null,
+                )
+            }
+            return
+        }
+
+        if (requestCode == tasksPermissionRequestCode) {
+            val result = pendingTasksResult ?: return
+            pendingTasksResult = null
+            if (grantResults.isNotEmpty() &&
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            ) {
+                queryTasks(result)
+            } else {
+                result.error(
+                    "PERMISSION_DENIED",
+                    "Task permission is required to show tasks.",
                     null,
                 )
             }
@@ -343,6 +366,72 @@ class MainActivity : FlutterActivity() {
             } catch (error: Exception) {
                 runOnUiThread {
                     result.error("CALENDAR_QUERY_FAILED", error.message, null)
+                }
+            }
+        }
+    }
+
+    private fun getTasks(result: MethodChannel.Result) {
+        val providers = TaskProviders.installed(this)
+        if (providers.isEmpty()) {
+            result.error(
+                "NO_TASK_APP",
+                "No task app found. Install Tasks.org (or OpenTasks) and sync your CalDAV tasks with DAVx5 to show tasks.",
+                null,
+            )
+            return
+        }
+
+        val missing = providers
+            .flatMap { listOf(it.readPermission, it.writePermission) }
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || missing.isEmpty()) {
+            queryTasks(result)
+            return
+        }
+
+        if (pendingTasksResult != null) {
+            result.error("PERMISSION_PENDING", "A task permission request is already pending.", null)
+            return
+        }
+
+        pendingTasksResult = result
+        requestPermissions(missing.toTypedArray(), tasksPermissionRequestCode)
+    }
+
+    private fun queryTasks(result: MethodChannel.Result) {
+        thread(name = "task-query") {
+            try {
+                val tasks = TaskProviders.queryTasks(this, TaskProviders.installed(this))
+                runOnUiThread { result.success(tasks) }
+            } catch (error: SecurityException) {
+                runOnUiThread {
+                    result.error("PERMISSION_DENIED", "Task permission is required to show tasks.", null)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("TASKS_FAILED", "Tasks could not be loaded: ${error.message}", null)
+                }
+            }
+        }
+    }
+
+    private fun setTaskCompleted(arguments: Map<*, *>?, result: MethodChannel.Result) {
+        val authority = arguments?.get("authority")?.toString()
+        val taskId = arguments?.get("id")?.toString()?.toLongOrNull()
+        val completed = arguments?.get("completed") == true
+        if (authority == null || taskId == null) {
+            result.error("INVALID_ARGUMENT", "authority and id are required.", null)
+            return
+        }
+
+        thread(name = "task-update") {
+            try {
+                TaskProviders.setCompleted(this, authority, taskId, completed)
+                runOnUiThread { result.success(true) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("TASK_UPDATE_FAILED", error.message, null)
                 }
             }
         }

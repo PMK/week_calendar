@@ -40,11 +40,15 @@ class _DayEventsBottomSheet extends StatefulWidget {
     required this.events,
     required this.openEvent,
     this.birthdays = const [],
+    this.tasks = const [],
+    this.toggleTask,
   });
 
   final DateTime day;
   final List<_CalendarItem> events;
   final List<_Birthday> birthdays;
+  final List<_Task> tasks;
+  final ValueChanged<_Task>? toggleTask;
   final ValueChanged<_CalendarItem> openEvent;
 
   @override
@@ -53,6 +57,8 @@ class _DayEventsBottomSheet extends StatefulWidget {
 
 class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
   final _scrollController = ScrollController();
+  // Local copy so ticking a task off updates this open sheet right away.
+  late var _tasks = widget.tasks;
 
   @override
   void dispose() {
@@ -63,6 +69,8 @@ class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final birthdays = widget.birthdays;
+    final itemCount = birthdays.length + _tasks.length + widget.events.length;
 
     return FractionallySizedBox(
       heightFactor: 0.92,
@@ -100,7 +108,7 @@ class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
               ),
               const Divider(height: 1),
               Expanded(
-                child: widget.events.isEmpty && widget.birthdays.isEmpty
+                child: itemCount == 0
                     ? Center(
                         child: Text(
                           'No events',
@@ -110,13 +118,11 @@ class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
                       )
                     : Scrollbar(
                         controller: _scrollController,
-                        thumbVisibility:
-                            widget.birthdays.length + widget.events.length > 8,
+                        thumbVisibility: itemCount > 8,
                         child: ListView.separated(
                           controller: _scrollController,
                           padding: const EdgeInsets.all(16),
-                          itemCount:
-                              widget.birthdays.length + widget.events.length,
+                          itemCount: itemCount,
                           separatorBuilder: (context, index) {
                             return const SizedBox(height: 8);
                           },
@@ -127,7 +133,28 @@ class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
                                 day: widget.day,
                               );
                             }
-                            final index = itemIndex - widget.birthdays.length;
+                            final taskIndex = itemIndex - birthdays.length;
+                            if (taskIndex < _tasks.length) {
+                              final task = _tasks[taskIndex];
+                              return GestureDetector(
+                                key: ValueKey('day-events-task-$taskIndex'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  final toggled = task.withCompleted(
+                                    !task.completed,
+                                  );
+                                  setState(() {
+                                    _tasks = [
+                                      for (final t in _tasks)
+                                        t.isSameTask(task) ? toggled : t,
+                                    ];
+                                  });
+                                  widget.toggleTask?.call(task);
+                                },
+                                child: _TaskRow(task: task),
+                              );
+                            }
+                            final index = taskIndex - _tasks.length;
                             final item = widget.events[index];
 
                             return GestureDetector(

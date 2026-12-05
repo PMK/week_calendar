@@ -11,6 +11,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.showEndTimeDisplay,
     required this.showWeekNumberInIcon,
     required this.showBirthdays,
+    required this.showTasks,
     required this.defaultAlertOption,
     required this.appVersion,
     required this.loadCalendarAccounts,
@@ -24,6 +25,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.onShowEndTimeDisplayChanged,
     required this.onShowWeekNumberInIconChanged,
     required this.onShowBirthdaysChanged,
+    required this.onShowTasksChanged,
     required this.onDefaultAlertOptionChanged,
     required this.onJumpToWeek,
   });
@@ -37,6 +39,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final bool showEndTimeDisplay;
   final bool showWeekNumberInIcon;
   final bool showBirthdays;
+  final bool showTasks;
   final _AlertOption defaultAlertOption;
   final String appVersion;
   final Future<List<_CalendarAccount>> Function() loadCalendarAccounts;
@@ -50,6 +53,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final ValueChanged<bool> onShowEndTimeDisplayChanged;
   final ValueChanged<bool> onShowWeekNumberInIconChanged;
   final Future<bool> Function(bool) onShowBirthdaysChanged;
+  final Future<bool> Function(bool) onShowTasksChanged;
   final ValueChanged<_AlertOption> onDefaultAlertOptionChanged;
   final ValueChanged<BuildContext> onJumpToWeek;
 
@@ -68,6 +72,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late bool _showEndTimeDisplay;
   late bool _showWeekNumberInIcon;
   late bool _showBirthdays;
+  late bool _showTasks;
   late _AlertOption _defaultAlertOption;
   var _isCalendarAccountsLoading = false;
   var _horizontalDragDistance = 0.0;
@@ -93,6 +98,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
     _showEndTimeDisplay = widget.showEndTimeDisplay;
     _showWeekNumberInIcon = widget.showWeekNumberInIcon;
     _showBirthdays = widget.showBirthdays;
+    _showTasks = widget.showTasks;
     _defaultAlertOption = widget.defaultAlertOption;
   }
 
@@ -504,6 +510,26 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                     if (mounted) {
                                       setState(() {
                                         _showBirthdays = isEnabled;
+                                      });
+                                    }
+                                  },
+                                ),
+                                SwitchListTile(
+                                  key: const ValueKey('settings-tasks-item'),
+                                  secondary: const Icon(
+                                    Icons.task_alt_outlined,
+                                  ),
+                                  title: const Text('Show tasks'),
+                                  value: _showTasks,
+                                  onChanged: (value) async {
+                                    setState(() {
+                                      _showTasks = value;
+                                    });
+                                    final isEnabled = await widget
+                                        .onShowTasksChanged(value);
+                                    if (mounted) {
+                                      setState(() {
+                                        _showTasks = isEnabled;
                                       });
                                     }
                                   },

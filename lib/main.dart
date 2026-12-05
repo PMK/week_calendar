@@ -231,6 +231,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
                           openDay: _showDayEventsBottomSheet,
                           addEvent: _showNewEventBottomSheet,
                           openEvent: _showEventDetailsBottomSheet,
+                          eventActions: _showEventActions,
                           selectTransferDate: _eventTransfer == null
                               ? null
                               : _handleEventTransferDateSelected,
@@ -329,6 +330,77 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _startEventTransfer(_EventTransferMode.move, item);
       case _DeleteEventSheetResult(:final scope):
         await _deleteCalendarEvent(item, scope);
+    }
+  }
+
+  Future<void> _showEventActions(DateTime day, _CalendarItem item) async {
+    if (!_isCalendarWritable(item.calendarId)) {
+      _showMessage('This calendar is read-only.');
+      return;
+    }
+
+    unawaited(_calendarSyncGateway.vibrate(1).catchError((Object _) {}));
+    final action = await showModalBottomSheet<_EventAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            key: const ValueKey('event-actions-sheet'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              ListTile(
+                key: const ValueKey('event-action-copy'),
+                leading: const Icon(Icons.content_copy),
+                title: const Text('Copy'),
+                onTap: () => Navigator.of(context).pop(_EventAction.copy),
+              ),
+              ListTile(
+                key: const ValueKey('event-action-move'),
+                leading: const Icon(Icons.drive_file_move),
+                title: const Text('Move'),
+                onTap: () => Navigator.of(context).pop(_EventAction.move),
+              ),
+              ListTile(
+                key: const ValueKey('event-action-delete'),
+                leading: Icon(
+                  Icons.delete_outline,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  'Delete',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                onTap: () => Navigator.of(context).pop(_EventAction.delete),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (!mounted || action == null) {
+      return;
+    }
+    switch (action) {
+      case _EventAction.copy:
+        _startEventTransfer(_EventTransferMode.copy, item);
+      case _EventAction.move:
+        _startEventTransfer(_EventTransferMode.move, item);
+      case _EventAction.delete:
+        final scope = await _showDeleteEventConfirmation(context, item);
+        if (scope != null && mounted) {
+          await _deleteCalendarEvent(item, scope);
+        }
     }
   }
 
@@ -1595,6 +1667,8 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
 }
 
 enum _EventTransferMode { copy, move }
+
+enum _EventAction { copy, move, delete }
 
 class _EventTransfer {
   const _EventTransfer({required this.mode, required this.item});

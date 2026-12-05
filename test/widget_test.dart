@@ -671,6 +671,81 @@ void main() {
     expect(find.byKey(const ValueKey('move-mode-banner')), findsNothing);
   });
 
+  testWidgets('long-pressing an event offers copy, move and delete', (
+    WidgetTester tester,
+  ) async {
+    final calls = _mockWritableAndReadOnlyCalendars(calendarChannel);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    Future<void> longPressFirstEvent() async {
+      await tester.longPress(find.byKey(const ValueKey('day-cell-event-1-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('event-actions-sheet')), findsOneWidget);
+    }
+
+    await longPressFirstEvent();
+    expect(calls.where((c) => c.method == 'vibrate'), isNotEmpty);
+    expect(find.byKey(const ValueKey('event-action-copy')), findsOneWidget);
+    expect(find.byKey(const ValueKey('event-action-move')), findsOneWidget);
+    expect(find.byKey(const ValueKey('event-action-delete')), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit-event-bottom-sheet')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('event-action-copy')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('copy-mode-banner')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('day-cell-empty-space-2')));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'createCalendarEvent'), hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('event-transfer-close-button')));
+    await tester.pumpAndSettle();
+
+    await longPressFirstEvent();
+    await tester.tap(find.byKey(const ValueKey('event-action-move')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('move-mode-banner')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('day-cell-empty-space-2')));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'updateCalendarEvent'), hasLength(1));
+    expect(find.byKey(const ValueKey('move-mode-banner')), findsNothing);
+
+    await longPressFirstEvent();
+    await tester.tap(find.byKey(const ValueKey('event-action-delete')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Are you sure you want to delete this event?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('cancel-delete-event-button')));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'deleteCalendarEvent'), isEmpty);
+
+    await longPressFirstEvent();
+    await tester.tap(find.byKey(const ValueKey('event-action-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-delete-event-button')));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'deleteCalendarEvent'), hasLength(1));
+    expect(find.text('Event deleted'), findsOneWidget);
+  });
+
+  testWidgets('long-pressing a read-only event shows no actions', (
+    WidgetTester tester,
+  ) async {
+    _mockWritableAndReadOnlyCalendars(
+      calendarChannel,
+      eventCalendarId: 'holidays',
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(const ValueKey('day-cell-event-1-0')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('event-actions-sheet')), findsNothing);
+    expect(find.text('This calendar is read-only.'), findsOneWidget);
+  });
+
   testWidgets('asks for non-repeating event delete confirmation', (
     WidgetTester tester,
   ) async {

@@ -86,6 +86,7 @@
 
 - Tapping a day heading opens a near-fullscreen day bottom sheet even when the day has zero or one event.
 - Tapping an event row opens the edit event sheet. `Done` calls `updateCalendarEvent`; Copy/Move/Delete sit at the bottom.
+- Long-pressing an event in the grid vibrates 1 ms and opens an actions sheet: Copy, Move, Delete. Copy/Move enter copy/move mode (tap a target day; copy mode stays until closed, move mode ends after one move). Delete uses the shared `_showDeleteEventConfirmation` (confirm, or this-only/future scope for repeating events). Read-only calendar events show `This calendar is read-only.` instead. Long-press is disabled while in copy/move mode.
 - Tapping empty space in a non-overflow day cell opens the new-event sheet. `Done` calls `createCalendarEvent`.
 - Events are written to the Android CalendarProvider as a normal app (never `CALLER_IS_SYNCADAPTER`), so rows are marked dirty and the account's sync adapter (DAVx5/Google/...) uploads them to CalDAV. After every create/update/delete, Kotlin `requestUploadSync` requests an expedited upload sync for that calendar's account. Nothing is stored only in the app.
 - `getCalendars` returns `writable` (`CALENDAR_ACCESS_LEVEL >= CAL_ACCESS_CONTRIBUTOR`). Only writable calendars appear in the event calendar picker. Events from read-only calendars open as `Event details` with no Done/Copy/Move/Delete.

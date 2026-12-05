@@ -1131,63 +1131,7 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
       return;
     }
 
-    final isRepeating = item.rrule?.trim().isNotEmpty ?? false;
-    final scope = await showDialog<_DeleteEventScope>(
-      context: context,
-      builder: (context) {
-        if (isRepeating) {
-          return AlertDialog(
-            title: const Text('This event is a repeating event.'),
-            actions: [
-              TextButton(
-                key: const ValueKey('delete-this-event-only-button'),
-                onPressed: () {
-                  Navigator.of(context).pop(_DeleteEventScope.thisOnly);
-                },
-                child: const Text('Delete this event only'),
-              ),
-              TextButton(
-                key: const ValueKey('delete-future-events-button'),
-                onPressed: () {
-                  Navigator.of(context).pop(_DeleteEventScope.future);
-                },
-                child: const Text('Delete all future events'),
-              ),
-              TextButton(
-                key: const ValueKey('cancel-delete-event-button'),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-                child: const Text('Cancel'),
-              ),
-            ],
-          );
-        }
-
-        return AlertDialog(
-          title: const Text('Are you sure you want to delete this event?'),
-          actions: [
-            TextButton(
-              key: const ValueKey('cancel-delete-event-button'),
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              key: const ValueKey('confirm-delete-event-button'),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: () {
-                Navigator.of(context).pop(_DeleteEventScope.all);
-              },
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
-    );
+    final scope = await _showDeleteEventConfirmation(context, item);
 
     if (scope == null || !mounted) {
       return;
@@ -1988,4 +1932,68 @@ String _joinedMonths(Set<int> months) {
   return sorted
       .map((month) => _fullMonthName(DateTime(2024, month)))
       .join(' and ');
+}
+
+/// Confirms a delete; repeating events ask for the scope instead.
+Future<_DeleteEventScope?> _showDeleteEventConfirmation(
+  BuildContext context,
+  _CalendarItem item,
+) {
+  final isRepeating = item.rrule?.trim().isNotEmpty ?? false;
+  return showDialog<_DeleteEventScope>(
+    context: context,
+    builder: (context) {
+      if (isRepeating) {
+        return AlertDialog(
+          title: const Text('This event is a repeating event.'),
+          actions: [
+            TextButton(
+              key: const ValueKey('delete-this-event-only-button'),
+              onPressed: () {
+                Navigator.of(context).pop(_DeleteEventScope.thisOnly);
+              },
+              child: const Text('Delete this event only'),
+            ),
+            TextButton(
+              key: const ValueKey('delete-future-events-button'),
+              onPressed: () {
+                Navigator.of(context).pop(_DeleteEventScope.future);
+              },
+              child: const Text('Delete all future events'),
+            ),
+            TextButton(
+              key: const ValueKey('cancel-delete-event-button'),
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      }
+
+      return AlertDialog(
+        title: const Text('Are you sure you want to delete this event?'),
+        actions: [
+          TextButton(
+            key: const ValueKey('cancel-delete-event-button'),
+            onPressed: () {
+              Navigator.of(context).pop();
+            },
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const ValueKey('confirm-delete-event-button'),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () {
+              Navigator.of(context).pop(_DeleteEventScope.all);
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      );
+    },
+  );
 }

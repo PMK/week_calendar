@@ -10,6 +10,7 @@ class _WeekGrid extends StatelessWidget {
     required this.openDay,
     required this.addEvent,
     required this.openEvent,
+    required this.eventActions,
     required this.selectTransferDate,
   });
 
@@ -21,6 +22,7 @@ class _WeekGrid extends StatelessWidget {
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
   final ValueChanged<DateTime> addEvent;
   final void Function(DateTime day, _CalendarItem item) openEvent;
+  final void Function(DateTime day, _CalendarItem item) eventActions;
   final ValueChanged<DateTime>? selectTransferDate;
 
   @override
@@ -45,6 +47,7 @@ class _WeekGrid extends StatelessWidget {
               openDay: openDay,
               addEvent: addEvent,
               openEvent: openEvent,
+              eventActions: eventActions,
               selectTransferDate: selectTransferDate,
             ),
           ),
@@ -58,6 +61,7 @@ class _WeekGrid extends StatelessWidget {
               openDay: openDay,
               addEvent: addEvent,
               openEvent: openEvent,
+              eventActions: eventActions,
               selectTransferDate: selectTransferDate,
             ),
           ),
@@ -95,6 +99,7 @@ class _DayColumn extends StatelessWidget {
     required this.openDay,
     required this.addEvent,
     required this.openEvent,
+    required this.eventActions,
     required this.selectTransferDate,
   });
 
@@ -106,6 +111,7 @@ class _DayColumn extends StatelessWidget {
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
   final ValueChanged<DateTime> addEvent;
   final void Function(DateTime day, _CalendarItem item) openEvent;
+  final void Function(DateTime day, _CalendarItem item) eventActions;
   final ValueChanged<DateTime>? selectTransferDate;
 
   @override
@@ -124,6 +130,7 @@ class _DayColumn extends StatelessWidget {
               openDay: openDay,
               addEvent: addEvent,
               openEvent: openEvent,
+              eventActions: eventActions,
               selectTransferDate: selectTransferDate,
             ),
           ),
@@ -142,6 +149,7 @@ class _DayCell extends StatelessWidget {
     required this.openDay,
     required this.addEvent,
     required this.openEvent,
+    required this.eventActions,
     required this.selectTransferDate,
   });
 
@@ -153,6 +161,7 @@ class _DayCell extends StatelessWidget {
   final void Function(DateTime day, List<_CalendarItem> events) openDay;
   final ValueChanged<DateTime> addEvent;
   final void Function(DateTime day, _CalendarItem item) openEvent;
+  final void Function(DateTime day, _CalendarItem item) eventActions;
   final ValueChanged<DateTime>? selectTransferDate;
 
   @override
@@ -283,6 +292,9 @@ class _DayCell extends StatelessWidget {
                                   openEvent(day, events[index]);
                                 }
                               },
+                              onLongPress: transferDateSelected != null
+                                  ? null
+                                  : () => eventActions(day, events[index]),
                               child: _CalendarItemRow(
                                 item: events[index],
                                 showEndTimeDisplay: showEndTimeDisplay,

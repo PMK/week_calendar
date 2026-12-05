@@ -39,6 +39,7 @@ object WidgetLogic {
     const val SMALL_MIN_WIDTH_DP = 110
     const val WIDE_MIN_WIDTH_DP = 220
     const val GRID_MIN_HEIGHT_DP = 136
+    const val GRID_TEXT_MIN_WIDTH_DP = 250
     const val ROW_HEIGHT_DP = 20
     private val utc: TimeZone = TimeZone.getTimeZone("UTC")
 
@@ -51,6 +52,19 @@ object WidgetLogic {
     /** One launcher row is too short for the 3/4 grid; it gets a 7-day strip. */
     fun weekLayoutFor(heightDp: Int): WeekLayout =
         if (heightDp >= GRID_MIN_HEIGHT_DP) WeekLayout.GRID else WeekLayout.STRIP
+
+    /**
+     * Dots that fit under a day title in a grid column too narrow for text rows:
+     * half the width minus widget padding (~24dp), day padding (12dp) and room for
+     * "+N" (16dp), 8dp per dot. At least one.
+     */
+    fun gridDotsCapacity(widthDp: Int): Int = maxOf(1, ((widthDp - 24) / 2 - 12 - 16) / 8)
+
+    /**
+     * Dots per day in the 7-column strip: column width (width minus ~16dp
+     * padding, over 7) minus ~4dp breathing room, 8dp per dot, between 1 and 3.
+     */
+    fun stripDotsCapacity(widthDp: Int): Int = (((widthDp - 16) / 7 - 4) / 8).coerceIn(1, 3)
 
     /** Up to [max] item colors for a day strip, plus how many items are left out. */
     fun dots(items: List<WidgetEvent>, max: Int = 3): Pair<List<Int>, Int> =

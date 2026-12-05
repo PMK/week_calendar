@@ -53,6 +53,21 @@ class WidgetLogicTest {
     }
 
     @Test
+    fun `strip dots follow the column width`() {
+        assertEquals(1, WidgetLogic.stripDotsCapacity(138)) // 2 cells on a 5-column grid
+        assertEquals(2, WidgetLogic.stripDotsCapacity(170)) // 2 cells on a 4-column grid
+        assertEquals(3, WidgetLogic.stripDotsCapacity(360))
+    }
+
+    @Test
+    fun `narrow grid fits at least one dot per day`() {
+        // Two cells (~170dp): (73 - 28) / 8 = 5 dots under each day title.
+        assertEquals(5, WidgetLogic.gridDotsCapacity(170))
+        assertEquals(3, WidgetLogic.gridDotsCapacity(130))
+        assertEquals(1, WidgetLogic.gridDotsCapacity(110))
+    }
+
+    @Test
     fun `dots keep the first colors and count the rest`() {
         val items = (1..5).map { WidgetEvent("e$it", 0, 1, false, it) }
         assertEquals(listOf(1, 2, 3) to 2, WidgetLogic.dots(items))

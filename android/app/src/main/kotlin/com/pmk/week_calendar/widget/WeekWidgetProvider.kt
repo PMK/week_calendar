@@ -29,7 +29,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
             val views = when {
                 !WidgetData.hasCalendarPermission(context) -> WidgetViews.permissionMessage(context)
                 WidgetLogic.weekLayoutFor(heightDp) == WeekLayout.GRID ->
-                    grid(context, events, start, now, tz, heightDp)
+                    grid(context, events, start, now, tz, widthDp, heightDp)
                 else -> strip(context, events, start, now, tz, widthDp)
             }
             views.setOnClickPendingIntent(R.id.widget_root, WidgetViews.openApp(context))
@@ -49,7 +49,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
             views.setTextViewText(R.id.week_title, "Week ${WidgetLogic.isoWeek(now, tz)}")
             views.removeAllViews(R.id.strip_days)
             val today = WidgetLogic.dayKey(now, tz)
-            // Seven columns in two cells only fit a one-letter weekday and two dots.
+            // Seven columns in two cells only fit a one-letter weekday.
             val shortNames = widthDp < 250
             for (index in 0 until 7) {
                 val dayStart = WidgetLogic.startOfDay(start, tz, index)
@@ -57,7 +57,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
                 val weekday = WidgetLogic.shortWeekday(dayStart, tz)
                 val (colors, extra) = WidgetLogic.dots(
                     WidgetLogic.itemsOn(events, day, tz),
-                    max = if (shortNames) 2 else 3,
+                    max = WidgetLogic.stripDotsCapacity(widthDp),
                 )
                 val dayViews = RemoteViews(context.packageName, R.layout.widget_week_strip_day).apply {
                     setTextViewText(R.id.strip_weekday, if (shortNames) weekday.take(1) else weekday)
@@ -84,15 +84,37 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
             return views
         }
 
+        private fun dotsRow(context: Context, items: List<WidgetEvent>, max: Int): RemoteViews {
+            val (colors, extra) = WidgetLogic.dots(items, max)
+            return RemoteViews(context.packageName, R.layout.widget_dots_row).apply {
+                removeAllViews(R.id.dots_container)
+                for (color in colors) {
+                    addView(
+                        R.id.dots_container,
+                        RemoteViews(context.packageName, R.layout.widget_dot_item).apply {
+                            setInt(R.id.dot, "setColorFilter", color)
+                        },
+                    )
+                }
+                if (extra > 0) {
+                    setTextViewText(R.id.dots_more, "+$extra")
+                    setViewVisibility(R.id.dots_more, View.VISIBLE)
+                }
+            }
+        }
+
         private fun grid(
             context: Context,
             events: List<WidgetEvent>,
             start: Long,
             now: Long,
             tz: TimeZone,
+            widthDp: Int,
             heightDp: Int,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_week)
+            // Narrow grids (2 cells wide) have no room for text: show color dots.
+            val dotsOnly = widthDp < WidgetLogic.GRID_TEXT_MIN_WIDTH_DP
             views.setTextViewText(R.id.week_title, "Week ${WidgetLogic.isoWeek(now, tz)}")
             views.removeAllViews(R.id.week_left)
             views.removeAllViews(R.id.week_right)
@@ -106,7 +128,8 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
                 val daysInColumn = if (index < 3) 3 else 4
                 val rows = WidgetLogic.rowsThatFit(columnDp / daysInColumn, reservedDp = 3)
                 val items = WidgetLogic.itemsOn(events, day, tz)
-                val dayViews = RemoteViews(context.packageName, R.layout.widget_week_day).apply {
+                val dayLayout = if (dotsOnly) R.layout.widget_week_day_dots else R.layout.widget_week_day
+                val dayViews = RemoteViews(context.packageName, dayLayout).apply {
                     setTextViewText(R.id.day_title, "${WidgetLogic.shortWeekday(dayStart, tz)} ${day % 100}")
                     if (index == 0 || index == 3) {
                         setViewVisibility(R.id.day_divider, View.GONE)
@@ -115,7 +138,11 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
                         setInt(R.id.week_day_root, "setBackgroundResource", R.drawable.widget_today_background)
                     }
                     removeAllViews(R.id.day_items)
-                    for ((event, text) in WidgetLogic.dayRows(items, rows, tz)) {
+                    if (dotsOnly) {
+                        if (items.isNotEmpty()) {
+                            addView(R.id.day_items, dotsRow(context, items, WidgetLogic.gridDotsCapacity(widthDp)))
+                        }
+                    } else for ((event, text) in WidgetLogic.dayRows(items, rows, tz)) {
                         addView(
                             R.id.day_items,
                             if (event == null) {

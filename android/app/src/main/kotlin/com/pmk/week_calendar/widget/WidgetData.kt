@@ -100,17 +100,28 @@ object WidgetPrefs {
     fun showTomorrow(context: Context, widgetId: Int): Boolean =
         prefs(context).getBoolean("tomorrow_$widgetId", true)
 
-    fun save(context: Context, widgetId: Int, calendarIds: Set<String>, showTomorrow: Boolean) {
+    fun mode(context: Context, widgetId: Int): CalendarMode =
+        CalendarMode.entries.firstOrNull { it.name == prefs(context).getString("mode_$widgetId", null) }
+            ?: CalendarMode.MONTH
+
+    fun save(
+        context: Context,
+        widgetId: Int,
+        calendarIds: Set<String>,
+        showTomorrow: Boolean,
+        mode: CalendarMode,
+    ) {
         prefs(context).edit()
             .putStringSet("calendars_$widgetId", calendarIds)
             .putBoolean("tomorrow_$widgetId", showTomorrow)
+            .putString("mode_$widgetId", mode.name)
             .apply()
     }
 
     fun delete(context: Context, widgetIds: IntArray) {
         val editor = prefs(context).edit()
         for (id in widgetIds) {
-            editor.remove("calendars_$id").remove("tomorrow_$id")
+            editor.remove("calendars_$id").remove("tomorrow_$id").remove("mode_$id")
         }
         editor.apply()
     }
@@ -118,7 +129,11 @@ object WidgetPrefs {
 
 /** Triggers widget redraws: now (after app changes) and at the next boundary. */
 object WidgetRefresh {
-    private val providers = listOf(UpNextWidgetProvider::class.java, WeekWidgetProvider::class.java)
+    private val providers = listOf(
+        UpNextWidgetProvider::class.java,
+        WeekWidgetProvider::class.java,
+        CalendarModesWidgetProvider::class.java,
+    )
 
     private fun updateIntent(context: Context, provider: Class<*>): Intent {
         val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, provider))

@@ -19,6 +19,17 @@ enum class UpNextLayout { TINY, SMALL, WIDE }
 /** Week view widget layout by height. */
 enum class WeekLayout { STRIP, GRID }
 
+/** Calendar widget modes, chosen per widget. */
+enum class CalendarMode(val label: String) {
+    MONTH("Month"),
+    AGENDA("Agenda"),
+    TWO_DAYS("Today and tomorrow"),
+    WEEK_NUMBER("Week number and next item"),
+}
+
+/** One agenda line: a day header (event == null) or an item. */
+data class AgendaLine(val text: String, val event: WidgetEvent?)
+
 /**
  * Pure widget logic (no Android APIs) so it can be unit tested on the JVM.
  * Days are compared as `yyyymmdd` ints in the device time zone; all-day events
@@ -174,6 +185,72 @@ object WidgetLogic {
         val shown = items.take(rows - 1)
         return shown.map<WidgetEvent, Pair<WidgetEvent?, String>> { it to rowText(it, tz) } +
             (null to "+${items.size - shown.size} more")
+    }
+
+    /** "Today · Sun 6", "Tomorrow · Mon 7" or "Tue 8" for the day starting at [dayStart]. */
+    fun dayHeaderLabel(dayStart: Long, now: Long, tz: TimeZone): String {
+        val date = "${shortWeekday(dayStart, tz)} ${dayKey(dayStart, tz) % 100}"
+        return when (val label = dayLabel(dayStart, now, tz)) {
+            "Today", "Tomorrow" -> "$label · $date"
+            else -> date
+        }
+    }
+
+    /**
+     * Agenda from today for [days] days: a header per day that has items, then its
+     * items. Cut to [maxLines] without ending on a lone header.
+     */
+    fun agendaLines(
+        events: List<WidgetEvent>,
+        now: Long,
+        tz: TimeZone,
+        maxLines: Int,
+        days: Int = 14,
+    ): List<AgendaLine> {
+        val lines = mutableListOf<AgendaLine>()
+        for (offset in 0 until days) {
+            val dayStart = startOfDay(now, tz, offset)
+            // Today hides what already ended.
+            val items = itemsOn(events, dayKey(dayStart, tz), tz)
+                .filter { offset > 0 || it.end > now }
+            if (items.isEmpty()) continue
+            lines.add(AgendaLine(dayHeaderLabel(dayStart, now, tz), null))
+            items.forEach { lines.add(AgendaLine(rowText(it, tz), it)) }
+        }
+        val cut = lines.take(maxOf(0, maxLines))
+        return if (cut.lastOrNull()?.event == null) cut.dropLast(1) else cut
+    }
+
+    /** 6x7 day keys for the month of [now], starting on Monday or Sunday. */
+    fun monthGrid(now: Long, tz: TimeZone, startsOnSunday: Boolean): List<List<Int>> {
+        val first = Calendar.getInstance(tz).apply {
+            timeInMillis = startOfDay(now, tz)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        val start = weekStart(first, tz, startsOnSunday)
+        return (0 until 6).map { week ->
+            (0 until 7).map { day -> dayKey(startOfDay(start, tz, week * 7 + day), tz) }
+        }
+    }
+
+    /**
+     * Which month rows to show when only [fit] rows fit: all six when they fit,
+     * else a window that starts at the row containing [today].
+     */
+    fun visibleMonthRows(grid: List<List<Int>>, today: Int, fit: Int): List<List<Int>> {
+        if (fit >= grid.size) return grid
+        val todayRow = grid.indexOfFirst { today in it }.coerceAtLeast(0)
+        val from = minOf(todayRow, grid.size - maxOf(1, fit))
+        return grid.subList(from, from + maxOf(1, fit))
+    }
+
+    fun monthTitle(now: Long, tz: TimeZone): String {
+        val calendar = Calendar.getInstance(tz).apply { timeInMillis = now }
+        val month = arrayOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December",
+        )[calendar.get(Calendar.MONTH)]
+        return "$month ${calendar.get(Calendar.YEAR)}"
     }
 
     /** Monday- or Sunday-based week start containing [now]. */

@@ -8,12 +8,14 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ListView
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import com.pmk.week_calendar.R
 import java.util.TimeZone
 
-/** Per-widget settings: calendars to show and, for Up next, "Show tomorrow in widget". */
+/** Per-widget settings: calendars, plus "Show tomorrow" (Up next) or the mode (Calendar). */
 class UpNextConfigActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
@@ -31,14 +33,37 @@ class UpNextConfigActivity : Activity() {
         }
 
         val manager = AppWidgetManager.getInstance(this)
-        val isWeekWidget = manager.getAppWidgetInfo(widgetId)?.provider?.className ==
-            WeekWidgetProvider::class.java.name
-        title = if (isWeekWidget) "Week view widget" else "Up next widget"
+        val providerName = manager.getAppWidgetInfo(widgetId)?.provider?.className
+        val isWeekWidget = providerName == WeekWidgetProvider::class.java.name
+        val isCalendarWidget = providerName == CalendarModesWidgetProvider::class.java.name
+        title = when {
+            isWeekWidget -> "Week view widget"
+            isCalendarWidget -> "Calendar widget"
+            else -> "Up next widget"
+        }
 
         setContentView(R.layout.widget_config)
         val tomorrowSwitch = findViewById<Switch>(R.id.config_show_tomorrow)
-        if (isWeekWidget) {
+        if (isWeekWidget || isCalendarWidget) {
             tomorrowSwitch.visibility = View.GONE
+        }
+        val modes = findViewById<RadioGroup>(R.id.config_modes)
+        if (isCalendarWidget) {
+            modes.visibility = View.VISIBLE
+            val current = WidgetPrefs.mode(this, widgetId)
+            CalendarMode.entries.forEachIndexed { index, mode ->
+                modes.addView(
+                    RadioButton(this).apply {
+                        id = View.generateViewId()
+                        tag = mode
+                        text = mode.label
+                        minHeight = (48 * resources.displayMetrics.density).toInt()
+                    },
+                )
+                if (mode == current) {
+                    modes.check(modes.getChildAt(index).id)
+                }
+            }
         }
         val list = findViewById<ListView>(R.id.config_calendars)
         val empty = findViewById<TextView>(R.id.config_calendars_empty)
@@ -66,13 +91,16 @@ class UpNextConfigActivity : Activity() {
                 .toSet()
             // All checked is stored as "all" so new calendars show up too.
             val ids = if (checked.size == calendars.size) emptySet() else checked
-            WidgetPrefs.save(this, widgetId, ids, tomorrowSwitch.isChecked)
+            val mode = modes.findViewById<RadioButton>(modes.checkedRadioButtonId)?.tag as? CalendarMode
+                ?: CalendarMode.MONTH
+            WidgetPrefs.save(this, widgetId, ids, tomorrowSwitch.isChecked, mode)
 
             val now = System.currentTimeMillis()
-            if (isWeekWidget) {
-                WeekWidgetProvider.renderWidget(this, manager, widgetId, now, TimeZone.getDefault())
-            } else {
-                UpNextWidgetProvider.renderWidget(this, manager, widgetId, now, TimeZone.getDefault())
+            val tz = TimeZone.getDefault()
+            when {
+                isWeekWidget -> WeekWidgetProvider.renderWidget(this, manager, widgetId, now, tz)
+                isCalendarWidget -> CalendarModesWidgetProvider.renderWidget(this, manager, widgetId, now, tz)
+                else -> UpNextWidgetProvider.renderWidget(this, manager, widgetId, now, tz)
             }
             setResult(
                 RESULT_OK,

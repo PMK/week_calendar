@@ -99,7 +99,12 @@
 - `Week view` widget (`WeekWidgetProvider`), 2x1 minimum, resizable both ways, follows the app's week start setting:
   - Height < 136dp (one row): 7-day strip with weekday (one letter below 250dp width), date, up to 3 item color dots (2 below 250dp) and `+N`; today highlighted.
   - Taller: compact grid (`Week <n>`, 3-left/4-right days, day title left of its items, today highlighted, overflow as `+N more`, 1dp grid lines between days and columns).
-- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by both widgets): calendars (all checked = all calendars, including new ones) and, for Up next only, "Show tomorrow in widget" (default on). Stored in `week_calendar_widgets` prefs.
+- `Calendar` widget (`CalendarModesWidgetProvider`), 2x1 minimum, resizable both ways, one mode per widget (`CalendarMode`, default Month):
+  - Month: `Month YYYY`, weekday letters, 6 weeks from the week start with ISO week numbers (hidden below 180dp width), other months dimmed, today highlighted, a dot in the first item's color on days with items. When fewer rows fit, a window of weeks starting at the current week (`visibleMonthRows`).
+  - Agenda: day headers (`Today · Sun 6`, `Tomorrow · Mon 7`, `Tue 8`) for days with items over the next 14 days, one-line items under each; today hides ended items; cut to the rows that fit without a trailing lone header (`agendaLines`).
+  - Today and tomorrow: two columns with day headers and one-line items (`+N more` on overflow).
+  - Week number and next item: big ISO week number and the next item (when label, title, color bar).
+- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show tomorrow in widget" for Up next (default on) and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
 - Refresh: `updatePeriodMillis` 30 min, an inexact alarm per provider at the next start/end/midnight (`WidgetRefresh.scheduleAt`), and `WidgetRefresh.updateAll` after app writes and in `MainActivity.onPause`. Tapping a widget opens the app.
 
 ## Day And Event Sheets

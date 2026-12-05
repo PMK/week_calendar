@@ -7,6 +7,7 @@
     <color name="widget_today">#DDE1FF</color>
     <color name="widget_divider">#291B1B21</color>
     <string name="up_next_widget_description">Your next calendar item; made wider it adds tomorrow.</string>
+    <string name="calendar_widget_description">Month, agenda, today and tomorrow, or the week number with your next item.</string>
     <string name="week_widget_description">This week at a glance; made taller it shows every day\'s items.</string>
     <style name="WidgetConfigTheme" parent="@android:style/Theme.DeviceDefault.Light.Dialog">
         <item name="android:windowMinWidthMajor">90%</item>

@@ -12,6 +12,12 @@
         android:minHeight="48dp"
         android:text="Show tomorrow in widget" />
 
+    <RadioGroup
+        android:id="@+id/config_modes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

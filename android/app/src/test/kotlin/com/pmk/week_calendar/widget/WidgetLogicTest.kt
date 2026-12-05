@@ -171,6 +171,65 @@ class WidgetLogicTest {
     }
 
     @Test
+    fun `agenda groups upcoming items under day headers`() {
+        val events = listOf(
+            timed("Ended", at(2026, 12, 3, 8)),
+            timed("Later today", at(2026, 12, 3, 14)),
+            allDay("Holiday", 2026, 12, 4),
+            timed("Standup", at(2026, 12, 4, 9)),
+            timed("Review", at(2026, 12, 7, 10)),
+        )
+        assertEquals(
+            listOf(
+                "Today · Thu 3", "14:00 Later today",
+                "Tomorrow · Fri 4", "Holiday", "09:00 Standup",
+                "Mon 7", "10:00 Review",
+            ),
+            WidgetLogic.agendaLines(events, now, tz, maxLines = 20).map { it.text },
+        )
+        // Cutting never leaves a header without items.
+        assertEquals(
+            listOf("Today · Thu 3", "14:00 Later today"),
+            WidgetLogic.agendaLines(events, now, tz, maxLines = 3).map { it.text },
+        )
+        assertNull(WidgetLogic.agendaLines(events, now, tz, maxLines = 3).first().event)
+        assertEquals(emptyList<AgendaLine>(), WidgetLogic.agendaLines(emptyList(), now, tz, 5))
+    }
+
+    @Test
+    fun `month grid covers six weeks from the week start`() {
+        val monday = WidgetLogic.monthGrid(now, tz, startsOnSunday = false)
+        assertEquals(6, monday.size)
+        assertEquals(listOf(20261130, 20261201, 20261202, 20261203, 20261204, 20261205, 20261206), monday[0])
+        assertEquals(20270110, monday[5][6])
+        val sunday = WidgetLogic.monthGrid(now, tz, startsOnSunday = true)
+        assertEquals(20261129, sunday[0][0])
+        // February 2027 starts on a Monday.
+        val february = WidgetLogic.monthGrid(at(2027, 2, 10), tz, startsOnSunday = false)
+        assertEquals(20270201, february[0][0])
+        assertEquals("December 2026", WidgetLogic.monthTitle(now, tz))
+    }
+
+    @Test
+    fun `month rows window starts at the current week when short`() {
+        val grid = WidgetLogic.monthGrid(at(2026, 12, 20), tz, startsOnSunday = false)
+        assertEquals(grid, WidgetLogic.visibleMonthRows(grid, 20261220, fit = 6))
+        val three = WidgetLogic.visibleMonthRows(grid, 20261220, fit = 3)
+        assertEquals(listOf(20261214, 20261221, 20261228), three.map { it[0] })
+        // Near the end the window slides back so it stays full.
+        val late = WidgetLogic.visibleMonthRows(grid, 20270105, fit = 3)
+        assertEquals(3, late.size)
+        assertEquals(20270104, late.last()[0])
+    }
+
+    @Test
+    fun `day header labels today and tomorrow`() {
+        assertEquals("Today · Thu 3", WidgetLogic.dayHeaderLabel(at(2026, 12, 3), now, tz))
+        assertEquals("Tomorrow · Fri 4", WidgetLogic.dayHeaderLabel(at(2026, 12, 4), now, tz))
+        assertEquals("Sat 5", WidgetLogic.dayHeaderLabel(at(2026, 12, 5), now, tz))
+    }
+
+    @Test
     fun `week start follows Monday or Sunday setting`() {
         assertEquals(at(2026, 11, 30), WidgetLogic.weekStart(now, tz, startsOnSunday = false))
         assertEquals(at(2026, 11, 29), WidgetLogic.weekStart(now, tz, startsOnSunday = true))

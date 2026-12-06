@@ -114,17 +114,6 @@ object WidgetLogic {
         return pending.firstOrNull { !it.allDay } ?: pending.firstOrNull()
     }
 
-    /** Timed items after [next], in start order. */
-    fun upcomingAfter(
-        events: List<WidgetEvent>,
-        next: WidgetEvent?,
-        now: Long,
-        limit: Int,
-    ): List<WidgetEvent> =
-        events.filter { !it.allDay && it.end > now && it != next && (next == null || it.begin >= next.begin) }
-            .sortedBy { it.begin }
-            .take(limit)
-
     fun timeLabel(millis: Long, tz: TimeZone): String {
         val calendar = Calendar.getInstance(tz).apply { timeInMillis = millis }
         return String.format(
@@ -165,24 +154,9 @@ object WidgetLogic {
         else -> "${dayLabel(event.begin, now, tz)} ${timeLabel(event.begin, tz)}"
     }
 
-    /** Short form for a 1x1 widget: "Now", "14:00", "Tmrw 09:00", "Mon", "All day". */
-    fun shortWhenLabel(event: WidgetEvent, now: Long, tz: TimeZone): String {
-        val full = whenLabel(event, now, tz).replace("Tomorrow", "Tmrw")
-        return when {
-            full.startsWith("Now") -> "Now"
-            full == "Today · All day" -> "All day"
-            full.endsWith(" · All day") -> full.removeSuffix(" · All day")
-            full.startsWith("Today ") -> full.removePrefix("Today ")
-            else -> full
-        }
-    }
-
-    /** One-line row text, e.g. "09:00 Standup" or "Tue 09:00 Standup". */
-    fun rowText(event: WidgetEvent, tz: TimeZone, withDay: Boolean = false, now: Long = 0): String {
-        if (event.allDay) return event.title
-        val time = timeLabel(event.begin, tz)
-        return if (withDay) "${dayLabel(event.begin, now, tz)} $time ${event.title}" else "$time ${event.title}"
-    }
+    /** One-line row text, e.g. "09:00 Standup"; all-day items show only the title. */
+    fun rowText(event: WidgetEvent, tz: TimeZone): String =
+        if (event.allDay) event.title else "${timeLabel(event.begin, tz)} ${event.title}"
 
     /**
      * Rows for one day in [rows] lines: items, with the last line replaced by

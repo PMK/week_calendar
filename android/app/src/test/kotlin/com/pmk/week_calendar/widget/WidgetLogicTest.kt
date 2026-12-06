@@ -76,16 +76,6 @@ class WidgetLogicTest {
     }
 
     @Test
-    fun `short labels fit a one by one widget`() {
-        assertEquals("14:00", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 3, 14)), now, tz))
-        assertEquals("Tmrw 09:00", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 4, 9)), now, tz))
-        assertEquals("Now", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 3, 10)), now, tz))
-        assertEquals("Mon 09:00", WidgetLogic.shortWhenLabel(timed("a", at(2026, 12, 7, 9)), now, tz))
-        assertEquals("All day", WidgetLogic.shortWhenLabel(allDay("a", 2026, 12, 3), now, tz))
-        assertEquals("Tmrw", WidgetLogic.shortWhenLabel(allDay("a", 2026, 12, 4), now, tz))
-    }
-
-    @Test
     fun `rows that fit never drop below the minimum`() {
         assertEquals(4, WidgetLogic.rowsThatFit(120, 40))
         assertEquals(1, WidgetLogic.rowsThatFit(30, 40))
@@ -138,32 +128,13 @@ class WidgetLogicTest {
     }
 
     @Test
-    fun `upcoming after next skips the next item and all-day items`() {
-        val next = timed("Next", at(2026, 12, 3, 11))
-        val events = listOf(
-            next,
-            timed("Gym", at(2026, 12, 3, 16)),
-            allDay("Holiday", 2026, 12, 4),
-            timed("Standup", at(2026, 12, 4, 9)),
-            timed("Lunch", at(2026, 12, 4, 12)),
-        )
-        assertEquals(
-            listOf("Gym", "Standup"),
-            WidgetLogic.upcomingAfter(events, next, now, 2).map { it.title },
-        )
-    }
-
-    @Test
     fun `labels use today, tomorrow and weekdays`() {
         assertEquals("Today 14:00", WidgetLogic.whenLabel(timed("a", at(2026, 12, 3, 14)), now, tz))
         assertEquals("Tomorrow 09:05", WidgetLogic.whenLabel(timed("a", at(2026, 12, 4, 9, 5)), now, tz))
         assertEquals("Mon 09:00", WidgetLogic.whenLabel(timed("a", at(2026, 12, 7, 9)), now, tz))
         assertEquals("Tomorrow · All day", WidgetLogic.whenLabel(allDay("a", 2026, 12, 4), now, tz))
         assertEquals("Today · All day", WidgetLogic.whenLabel(allDay("a", 2026, 12, 3), now, tz))
-        assertEquals(
-            "Tomorrow 09:00 Standup",
-            WidgetLogic.rowText(timed("Standup", at(2026, 12, 4, 9)), tz, withDay = true, now = now),
-        )
+        assertEquals("09:00 Standup", WidgetLogic.rowText(timed("Standup", at(2026, 12, 4, 9)), tz))
         assertEquals("Pay rent", WidgetLogic.rowText(allDay("Pay rent", 2026, 12, 4), tz))
     }
 

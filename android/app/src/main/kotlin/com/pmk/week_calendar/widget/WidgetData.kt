@@ -97,11 +97,9 @@ object WidgetPrefs {
     fun calendarIds(context: Context, widgetId: Int): Set<String> =
         prefs(context).getStringSet("calendars_$widgetId", emptySet()) ?: emptySet()
 
-    fun showTomorrow(context: Context, widgetId: Int): Boolean =
-        prefs(context).getBoolean("tomorrow_$widgetId", true)
-
+    /** Up next: show the week number at 2x1 and wider (1x1 always shows it). */
     fun showWeekNumber(context: Context, widgetId: Int): Boolean =
-        prefs(context).getBoolean("week_number_$widgetId", false)
+        prefs(context).getBoolean("week_number_$widgetId", true)
 
     fun mode(context: Context, widgetId: Int): CalendarMode =
         CalendarMode.entries.firstOrNull { it.name == prefs(context).getString("mode_$widgetId", null) }
@@ -111,13 +109,11 @@ object WidgetPrefs {
         context: Context,
         widgetId: Int,
         calendarIds: Set<String>,
-        showTomorrow: Boolean,
         showWeekNumber: Boolean,
         mode: CalendarMode,
     ) {
         prefs(context).edit()
             .putStringSet("calendars_$widgetId", calendarIds)
-            .putBoolean("tomorrow_$widgetId", showTomorrow)
             .putBoolean("week_number_$widgetId", showWeekNumber)
             .putString("mode_$widgetId", mode.name)
             .apply()
@@ -126,7 +122,7 @@ object WidgetPrefs {
     fun delete(context: Context, widgetIds: IntArray) {
         val editor = prefs(context).edit()
         for (id in widgetIds) {
-            editor.remove("calendars_$id").remove("tomorrow_$id").remove("mode_$id")
+            editor.remove("calendars_$id").remove("mode_$id")
                 .remove("week_number_$id")
         }
         editor.apply()

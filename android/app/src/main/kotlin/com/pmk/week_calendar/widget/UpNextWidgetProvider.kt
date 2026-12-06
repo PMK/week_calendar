@@ -11,12 +11,10 @@ import java.util.TimeZone
 
 /**
  * "Up next" widget, always one row high (1x1, 2x1 and wider).
- * - 1x1: short time label and the title.
- * - 2x1: "UP NEXT · <when>" and the title.
- * - Wider: next item left; right either Tomorrow's items or later items
- *   (per-widget "Show tomorrow in widget" setting), as many one-line rows as fit.
- * - "Show week number": a big ISO week number left of the next item; at 1x1
- *   only the week number fits.
+ * - 1x1: the ISO week number.
+ * - 2x1: week number (hideable via "Show week number") left of the first
+ *   item with its calendar color bar.
+ * - Wider: the same plus a Tomorrow column, as many one-line rows as fit.
  */
 class UpNextWidgetProvider : CalendarWidgetProvider() {
     override fun render(context: Context, manager: AppWidgetManager, widgetId: Int, now: Long, tz: TimeZone): Long =
@@ -51,49 +49,44 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
             heightDp: Int,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_up_next)
-            val next = WidgetLogic.upNext(events, now)
-            val tiny = layout == UpNextLayout.TINY
-            val showWeekNumber = WidgetPrefs.showWeekNumber(context, widgetId)
-            if (showWeekNumber) {
+            views.setTextViewText(R.id.week_number, "${WidgetLogic.isoWeek(now, tz)}")
+
+            if (layout == UpNextLayout.TINY) {
+                // One cell: always the week number alone, centered.
                 views.setViewVisibility(R.id.week_block, View.VISIBLE)
-                views.setTextViewText(R.id.week_number, "${WidgetLogic.isoWeek(now, tz)}")
-                if (tiny) {
-                    // One cell: the week number alone, centered.
-                    views.setViewVisibility(R.id.next_panel, View.GONE)
-                    views.setViewVisibility(R.id.side_panel, View.GONE)
-                    views.setInt(R.id.widget_root, "setGravity", Gravity.CENTER)
-                    return views
-                }
-                views.setViewVisibility(R.id.week_spacer, View.VISIBLE)
+                views.setViewVisibility(R.id.next_panel, View.GONE)
+                views.setViewVisibility(R.id.side_panel, View.GONE)
+                views.setInt(R.id.widget_root, "setGravity", Gravity.CENTER)
+                return views
+            }
+
+            // 2x1 and wider: week number (unless hidden) left of the first item.
+            val showWeekNumber = WidgetPrefs.showWeekNumber(context, widgetId)
+            // Launchers merge partial updates into the old views, so always set both states.
+            val weekVisibility = if (showWeekNumber) View.VISIBLE else View.GONE
+            views.setViewVisibility(R.id.week_block, weekVisibility)
+            views.setViewVisibility(R.id.week_spacer, weekVisibility)
+            views.setViewVisibility(R.id.next_panel, View.VISIBLE)
+            views.setInt(R.id.widget_root, "setGravity", Gravity.START or Gravity.TOP)
+            if (showWeekNumber) {
                 if (layout == UpNextLayout.SMALL) {
                     // 2 cells (narrower on 5-column launchers): shrink so titles keep whole words.
                     views.setTextViewTextSize(R.id.week_number, TypedValue.COMPLEX_UNIT_SP, 28f)
                     views.setTextViewTextSize(R.id.next_title, TypedValue.COMPLEX_UNIT_SP, 14f)
                 }
             }
-            if (tiny) {
-                // One cell: no color bar and tighter padding so short words fit.
-                val padding = (8 * context.resources.displayMetrics.density).toInt()
-                views.setViewPadding(R.id.widget_root, padding, padding, padding, padding)
-                views.setTextViewTextSize(R.id.next_title, TypedValue.COMPLEX_UNIT_SP, 13f)
-                views.setInt(R.id.next_title, "setMaxLines", 3)
-            }
+
+            val next = WidgetLogic.upNext(events, now)
             if (next == null) {
-                views.setTextViewText(R.id.next_label, if (tiny) "NEXT" else "UP NEXT")
+                views.setTextViewText(R.id.next_label, if (showWeekNumber) "" else "UP NEXT")
                 views.setTextViewText(R.id.next_title, "Nothing planned")
                 views.setViewVisibility(R.id.next_color, View.GONE)
             } else {
-                views.setTextViewText(
-                    R.id.next_label,
-                    when {
-                        tiny -> WidgetLogic.shortWhenLabel(next, now, tz)
-                        // The week number already heads the widget.
-                        showWeekNumber -> WidgetLogic.whenLabel(next, now, tz)
-                        else -> "UP NEXT · ${WidgetLogic.whenLabel(next, now, tz)}"
-                    },
-                )
+                // With the week number heading the widget, the label is just the time.
+                val whenLabel = WidgetLogic.whenLabel(next, now, tz)
+                views.setTextViewText(R.id.next_label, if (showWeekNumber) whenLabel else "UP NEXT · $whenLabel")
                 views.setTextViewText(R.id.next_title, next.title)
-                views.setViewVisibility(R.id.next_color, if (tiny) View.GONE else View.VISIBLE)
+                views.setViewVisibility(R.id.next_color, View.VISIBLE)
                 views.setInt(R.id.next_color, "setColorFilter", next.color)
             }
 
@@ -104,30 +97,16 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
 
             views.setViewVisibility(R.id.side_panel, View.VISIBLE)
             views.removeAllViews(R.id.side_items)
+            views.setTextViewText(R.id.side_header, "Tomorrow")
             // Header row (~18dp) plus widget padding (24dp).
             val rows = WidgetLogic.rowsThatFit(heightDp, reservedDp = 42)
-            if (WidgetPrefs.showTomorrow(context, widgetId)) {
-                views.setTextViewText(R.id.side_header, "Tomorrow")
-                val tomorrow = WidgetLogic.dayKey(WidgetLogic.startOfDay(now, tz, 1), tz)
-                val items = WidgetLogic.itemsOn(events, tomorrow, tz)
-                if (items.isEmpty()) {
-                    views.addView(R.id.side_items, WidgetViews.emptyRow(context, "Nothing planned"))
-                }
-                for (event in items.take(rows)) {
-                    views.addView(R.id.side_items, WidgetViews.row(context, event, WidgetLogic.rowText(event, tz)))
-                }
-            } else {
-                views.setTextViewText(R.id.side_header, "Later")
-                val items = WidgetLogic.upcomingAfter(events, next, now, rows)
-                if (items.isEmpty()) {
-                    views.addView(R.id.side_items, WidgetViews.emptyRow(context, "Nothing else planned"))
-                }
-                for (event in items) {
-                    views.addView(
-                        R.id.side_items,
-                        WidgetViews.row(context, event, WidgetLogic.rowText(event, tz, withDay = true, now = now)),
-                    )
-                }
+            val tomorrow = WidgetLogic.dayKey(WidgetLogic.startOfDay(now, tz, 1), tz)
+            val items = WidgetLogic.itemsOn(events, tomorrow, tz)
+            if (items.isEmpty()) {
+                views.addView(R.id.side_items, WidgetViews.emptyRow(context, "Nothing planned"))
+            }
+            for (event in items.take(rows)) {
+                views.addView(R.id.side_items, WidgetViews.row(context, event, WidgetLogic.rowText(event, tz)))
             }
             return views
         }

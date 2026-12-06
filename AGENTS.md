@@ -93,10 +93,10 @@
 - `WidgetLogic.kt` holds all pure logic (layout choice, dots, short labels, up-next selection, day items, labels, row fitting, week start, ISO week, next refresh). Keep it free of Android APIs; it is unit tested with JUnit 6 in `android/app/src/test/.../WidgetLogicTest.kt` (`cd android && ./gradlew :app:testDebugUnitTest`).
 - Sizes come from `OPTION_APPWIDGET_MIN_WIDTH` x `OPTION_APPWIDGET_MAX_HEIGHT` (portrait). Shared provider plumbing is `CalendarWidgetProvider`; shared views are in `WidgetViews`.
 - `Up next` widget (`UpNextWidgetProvider`), one row high, horizontal resize only (1x1, 2x1 and wider):
-  - Width < 110dp (1x1): short when label (`14:00`, `Now`, `Tmrw 09:00`, `All day`) and the title, no color bar, tighter padding.
-  - Width < 220dp (2x1): `UP NEXT · Today 14:00` / `Now · until 15:00`, title, calendar color bar. Next = first timed item not yet ended, else first all-day item.
-  - Wider: next item left; right column is `Tomorrow` (tomorrow's items) when "Show tomorrow in widget" is on, else `Later` (next upcoming timed items with day labels). One line per item, only as many as fit.
-  - "Show week number" (default off): a big `WEEK <n>` block left of the next item (label drops the `UP NEXT ·` prefix). At 2x1 the number and title shrink (28sp/14sp); at 1x1 only the centered week number shows.
+  - Width < 110dp (1x1): always only the centered `WEEK <n>`.
+  - 2x1 and wider: `WEEK <n>` on the left (unless "Show week number" is off), then the first item: when label (`Today 14:00` / `Now · until 15:00`; prefixed `UP NEXT ·` when the week number is hidden), title and calendar color bar. Next = first timed item not yet ended, else first all-day item. At 2x1 with the week number the number and title shrink (28sp/14sp).
+  - Width >= 220dp: plus a `Tomorrow` column with tomorrow's items, one line each, only as many as fit.
+  - Always set every view's visibility on render: launchers merge partial updates into the previous views.
 - `Week view` widget (`WeekWidgetProvider`), 2x1 minimum, resizable both ways, follows the app's week start setting:
   - Height < 136dp (one row): 7-day strip with weekday (one letter below 250dp width), date, item color dots sized to the column width (`stripDotsCapacity`, 1–3) and `+N`; today highlighted.
   - Taller: compact grid (`Week <n>`, 3-left/4-right days, today highlighted, 1dp grid lines between days and columns). From 250dp wide each day shows its title left of one-line items with `+N more`; narrower (2 cells, e.g. 5-column launchers) each day shows its title with color dots below (`widget_week_day_dots`, `gridDotsCapacity`) and `+N`.
@@ -105,7 +105,7 @@
   - Agenda: day headers (`Today · Sun 6`, `Tomorrow · Mon 7`, `Tue 8`) for days with items over the next 14 days, one-line items under each; today hides ended items; cut to the rows that fit without a trailing lone header (`agendaLines`).
   - Today and tomorrow: two columns with day headers and one-line items (`+N more` on overflow).
   - The former "Week number and next item" mode moved to Up next's "Show week number"; saved widgets with it fall back to Month.
-- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show tomorrow in widget" (default on) and "Show week number" (default off) for Up next, and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
+- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show week number" for Up next (default on; hides it at 2x1 and wider only), and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
 - Refresh: `updatePeriodMillis` 30 min, an inexact alarm per provider at the next start/end/midnight (`WidgetRefresh.scheduleAt`), and `WidgetRefresh.updateAll` after app writes and in `MainActivity.onPause`. Tapping a widget opens the app.
 
 ## Day And Event Sheets

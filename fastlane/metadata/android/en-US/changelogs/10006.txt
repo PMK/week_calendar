@@ -1,0 +1,4 @@
+- feat: make the week number the core of the Up next widget
+- feat: move week number display into the Up next widget
+- fix: show item dots in narrow week view widgets
+- build: remove unused dependencies

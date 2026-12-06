@@ -1,0 +1,1 @@
+- feat: theme widgets with the system colors

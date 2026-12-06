@@ -106,6 +106,7 @@
   - Today and tomorrow: two columns with day headers and one-line items (`+N more` on overflow).
   - The former "Week number and next item" mode moved to Up next's "Show week number"; saved widgets with it fall back to Month.
 - Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show week number" for Up next (default on; hides it at 2x1 and wider only), and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
+- Colors follow the OS: `values`/`values-night` `widget_*` colors switch with system dark mode; on Android 12+ `values-v31`/`values-night-v31` map them to the system Material You palette (`@android:color/system_*`), so widgets match the wallpaper-based theme.
 - Refresh: `updatePeriodMillis` 30 min, an inexact alarm per provider at the next start/end/midnight (`WidgetRefresh.scheduleAt`), and `WidgetRefresh.updateAll` after app writes and in `MainActivity.onPause`. Tapping a widget opens the app.
 
 ## Day And Event Sheets

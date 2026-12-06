@@ -15,7 +15,7 @@ import android.widget.TextView
 import com.pmk.week_calendar.R
 import java.util.TimeZone
 
-/** Per-widget settings: calendars, plus "Show tomorrow" (Up next) or the mode (Calendar). */
+/** Per-widget settings: calendars, plus "Show tomorrow"/"Show week number" (Up next) or the mode (Calendar). */
 class UpNextConfigActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
@@ -44,9 +44,12 @@ class UpNextConfigActivity : Activity() {
 
         setContentView(R.layout.widget_config)
         val tomorrowSwitch = findViewById<Switch>(R.id.config_show_tomorrow)
+        val weekNumberSwitch = findViewById<Switch>(R.id.config_show_week_number)
         if (isWeekWidget || isCalendarWidget) {
             tomorrowSwitch.visibility = View.GONE
+            weekNumberSwitch.visibility = View.GONE
         }
+        weekNumberSwitch.isChecked = WidgetPrefs.showWeekNumber(this, widgetId)
         val modes = findViewById<RadioGroup>(R.id.config_modes)
         if (isCalendarWidget) {
             modes.visibility = View.VISIBLE
@@ -93,7 +96,7 @@ class UpNextConfigActivity : Activity() {
             val ids = if (checked.size == calendars.size) emptySet() else checked
             val mode = modes.findViewById<RadioButton>(modes.checkedRadioButtonId)?.tag as? CalendarMode
                 ?: CalendarMode.MONTH
-            WidgetPrefs.save(this, widgetId, ids, tomorrowSwitch.isChecked, mode)
+            WidgetPrefs.save(this, widgetId, ids, tomorrowSwitch.isChecked, weekNumberSwitch.isChecked, mode)
 
             val now = System.currentTimeMillis()
             val tz = TimeZone.getDefault()

@@ -96,6 +96,7 @@
   - Width < 110dp (1x1): short when label (`14:00`, `Now`, `Tmrw 09:00`, `All day`) and the title, no color bar, tighter padding.
   - Width < 220dp (2x1): `UP NEXT · Today 14:00` / `Now · until 15:00`, title, calendar color bar. Next = first timed item not yet ended, else first all-day item.
   - Wider: next item left; right column is `Tomorrow` (tomorrow's items) when "Show tomorrow in widget" is on, else `Later` (next upcoming timed items with day labels). One line per item, only as many as fit.
+  - "Show week number" (default off): a big `WEEK <n>` block left of the next item (label drops the `UP NEXT ·` prefix). At 2x1 the number and title shrink (28sp/14sp); at 1x1 only the centered week number shows.
 - `Week view` widget (`WeekWidgetProvider`), 2x1 minimum, resizable both ways, follows the app's week start setting:
   - Height < 136dp (one row): 7-day strip with weekday (one letter below 250dp width), date, item color dots sized to the column width (`stripDotsCapacity`, 1–3) and `+N`; today highlighted.
   - Taller: compact grid (`Week <n>`, 3-left/4-right days, today highlighted, 1dp grid lines between days and columns). From 250dp wide each day shows its title left of one-line items with `+N more`; narrower (2 cells, e.g. 5-column launchers) each day shows its title with color dots below (`widget_week_day_dots`, `gridDotsCapacity`) and `+N`.
@@ -103,8 +104,8 @@
   - Month: `Month YYYY`, weekday letters, 6 weeks from the week start with ISO week numbers (hidden below 180dp width), other months dimmed, today highlighted, a dot in the first item's color on days with items. When fewer rows fit, a window of weeks starting at the current week (`visibleMonthRows`).
   - Agenda: day headers (`Today · Sun 6`, `Tomorrow · Mon 7`, `Tue 8`) for days with items over the next 14 days, one-line items under each; today hides ended items; cut to the rows that fit without a trailing lone header (`agendaLines`).
   - Today and tomorrow: two columns with day headers and one-line items (`+N more` on overflow).
-  - Week number and next item: big ISO week number and the next item (when label, title, color bar).
-- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show tomorrow in widget" for Up next (default on) and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
+  - The former "Week number and next item" mode moved to Up next's "Show week number"; saved widgets with it fall back to Month.
+- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show tomorrow in widget" (default on) and "Show week number" (default off) for Up next, and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
 - Refresh: `updatePeriodMillis` 30 min, an inexact alarm per provider at the next start/end/midnight (`WidgetRefresh.scheduleAt`), and `WidgetRefresh.updateAll` after app writes and in `MainActivity.onPause`. Tapping a widget opens the app.
 
 ## Day And Event Sheets

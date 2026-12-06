@@ -12,6 +12,13 @@
         android:minHeight="48dp"
         android:text="Show tomorrow in widget" />
 
+    <Switch
+        android:id="@+id/config_show_week_number"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="Show week number" />
+
     <RadioGroup
         android:id="@+id/config_modes"
         android:layout_width="match_parent"

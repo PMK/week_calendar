@@ -23,7 +23,7 @@ A calendar app showing the week view with CalDAV, Google Calendar, Samsung Calen
 - **Week number in the app icon**: optional.
 - **Personal**: Monday or Sunday week start, 6 themes, 4 text sizes, end times on or off, default alert.
 - **Pull to refresh** in Settings to sync all calendar accounts.
-- **Widgets**: *Up next* (1x1 and wider) shows your next item and, when wide, tomorrow. *Week view* (2x1 and bigger) shows the week as a strip of days or, made taller, a compact week grid. *Calendar* (2x1 and bigger) shows a month, an agenda, today and tomorrow, or the week number with your next item. Choose calendars per widget.
+- **Widgets**: *Up next* (1x1 and wider) shows your next item, optionally with the week number, and, when wide, tomorrow. *Week view* (2x1 and bigger) shows the week as a strip of days or, made taller, a compact week grid. *Calendar* (2x1 and bigger) shows a month, an agenda, or today and tomorrow. Choose calendars per widget.
 
 ### Supported sync apps
 

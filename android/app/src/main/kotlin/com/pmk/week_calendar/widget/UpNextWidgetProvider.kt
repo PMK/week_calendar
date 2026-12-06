@@ -3,6 +3,7 @@ package com.pmk.week_calendar.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
 import com.pmk.week_calendar.R
@@ -14,6 +15,8 @@ import java.util.TimeZone
  * - 2x1: "UP NEXT · <when>" and the title.
  * - Wider: next item left; right either Tomorrow's items or later items
  *   (per-widget "Show tomorrow in widget" setting), as many one-line rows as fit.
+ * - "Show week number": a big ISO week number left of the next item; at 1x1
+ *   only the week number fits.
  */
 class UpNextWidgetProvider : CalendarWidgetProvider() {
     override fun render(context: Context, manager: AppWidgetManager, widgetId: Int, now: Long, tz: TimeZone): Long =
@@ -50,6 +53,24 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_up_next)
             val next = WidgetLogic.upNext(events, now)
             val tiny = layout == UpNextLayout.TINY
+            val showWeekNumber = WidgetPrefs.showWeekNumber(context, widgetId)
+            if (showWeekNumber) {
+                views.setViewVisibility(R.id.week_block, View.VISIBLE)
+                views.setTextViewText(R.id.week_number, "${WidgetLogic.isoWeek(now, tz)}")
+                if (tiny) {
+                    // One cell: the week number alone, centered.
+                    views.setViewVisibility(R.id.next_panel, View.GONE)
+                    views.setViewVisibility(R.id.side_panel, View.GONE)
+                    views.setInt(R.id.widget_root, "setGravity", Gravity.CENTER)
+                    return views
+                }
+                views.setViewVisibility(R.id.week_spacer, View.VISIBLE)
+                if (layout == UpNextLayout.SMALL) {
+                    // 2 cells (narrower on 5-column launchers): shrink so titles keep whole words.
+                    views.setTextViewTextSize(R.id.week_number, TypedValue.COMPLEX_UNIT_SP, 28f)
+                    views.setTextViewTextSize(R.id.next_title, TypedValue.COMPLEX_UNIT_SP, 14f)
+                }
+            }
             if (tiny) {
                 // One cell: no color bar and tighter padding so short words fit.
                 val padding = (8 * context.resources.displayMetrics.density).toInt()
@@ -64,10 +85,11 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
             } else {
                 views.setTextViewText(
                     R.id.next_label,
-                    if (tiny) {
-                        WidgetLogic.shortWhenLabel(next, now, tz)
-                    } else {
-                        "UP NEXT · ${WidgetLogic.whenLabel(next, now, tz)}"
+                    when {
+                        tiny -> WidgetLogic.shortWhenLabel(next, now, tz)
+                        // The week number already heads the widget.
+                        showWeekNumber -> WidgetLogic.whenLabel(next, now, tz)
+                        else -> "UP NEXT · ${WidgetLogic.whenLabel(next, now, tz)}"
                     },
                 )
                 views.setTextViewText(R.id.next_title, next.title)

@@ -9,7 +9,7 @@ import java.util.TimeZone
 
 /**
  * "Calendar" widget with a per-widget mode: month grid, agenda list per day,
- * today and tomorrow side by side, or the week number with the next item.
+ * or today and tomorrow side by side.
  */
 class CalendarModesWidgetProvider : CalendarWidgetProvider() {
     override fun render(context: Context, manager: AppWidgetManager, widgetId: Int, now: Long, tz: TimeZone): Long =
@@ -41,8 +41,7 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
                 !WidgetData.hasCalendarPermission(context) -> WidgetViews.permissionMessage(context)
                 mode == CalendarMode.MONTH -> month(context, grid, events, now, tz, widthDp, heightDp)
                 mode == CalendarMode.AGENDA -> agenda(context, events, now, tz, heightDp)
-                mode == CalendarMode.TWO_DAYS -> twoDays(context, events, now, tz, heightDp)
-                else -> weekNumber(context, events, now, tz)
+                else -> twoDays(context, events, now, tz, heightDp)
             }
             views.setOnClickPendingIntent(R.id.widget_root, WidgetViews.openApp(context))
             manager.updateAppWidget(widgetId, views)
@@ -183,27 +182,6 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
                         if (event == null) WidgetViews.emptyRow(context, text) else WidgetViews.row(context, event, text),
                     )
                 }
-            }
-            return views
-        }
-
-        private fun weekNumber(
-            context: Context,
-            events: List<WidgetEvent>,
-            now: Long,
-            tz: TimeZone,
-        ): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_week_number)
-            views.setTextViewText(R.id.wn_number, "${WidgetLogic.isoWeek(now, tz)}")
-            val next = WidgetLogic.upNext(events, now)
-            if (next == null) {
-                views.setTextViewText(R.id.wn_next_label, "UP NEXT")
-                views.setTextViewText(R.id.wn_next_title, "Nothing planned")
-                views.setViewVisibility(R.id.wn_next_color, View.GONE)
-            } else {
-                views.setTextViewText(R.id.wn_next_label, WidgetLogic.whenLabel(next, now, tz))
-                views.setTextViewText(R.id.wn_next_title, next.title)
-                views.setInt(R.id.wn_next_color, "setColorFilter", next.color)
             }
             return views
         }

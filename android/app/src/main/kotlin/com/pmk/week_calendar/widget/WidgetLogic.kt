@@ -24,7 +24,6 @@ enum class CalendarMode(val label: String) {
     MONTH("Month"),
     AGENDA("Agenda"),
     TWO_DAYS("Today and tomorrow"),
-    WEEK_NUMBER("Week number and next item"),
 }
 
 /** One agenda line: a day header (event == null) or an item. */

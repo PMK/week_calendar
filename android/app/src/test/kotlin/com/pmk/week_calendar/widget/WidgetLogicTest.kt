@@ -42,6 +42,10 @@ class WidgetLogicTest {
         assertEquals(UpNextLayout.SMALL, WidgetLogic.upNextLayoutFor(110))
         assertEquals(UpNextLayout.SMALL, WidgetLogic.upNextLayoutFor(219))
         assertEquals(UpNextLayout.WIDE, WidgetLogic.upNextLayoutFor(220))
+        // With the week number, 3 cells (222-276dp) stay without Tomorrow.
+        assertEquals(UpNextLayout.SMALL, WidgetLogic.upNextLayoutFor(276, showWeekNumber = true))
+        assertEquals(UpNextLayout.WIDE, WidgetLogic.upNextLayoutFor(296, showWeekNumber = true))
+        assertEquals(UpNextLayout.TINY, WidgetLogic.upNextLayoutFor(70, showWeekNumber = true))
     }
 
     @Test

@@ -95,7 +95,7 @@
 - `Up next` widget (`UpNextWidgetProvider`), one row high, horizontal resize only (1x1, 2x1 and wider):
   - Width < 110dp (1x1): always only the centered `WEEK <n>`.
   - 2x1 and wider: `WEEK <n>` on the left (unless "Show week number" is off), then the first item: when label (`Today 14:00` / `Now · until 15:00`; prefixed `UP NEXT ·` when the week number is hidden), title and calendar color bar. Next = first timed item not yet ended, else first all-day item. At 2x1 with the week number the number and title shrink (28sp/14sp).
-  - Width >= 220dp: plus a `Tomorrow` column with tomorrow's items, one line each, only as many as fit.
+  - Width >= 220dp (>= 290dp, i.e. 4 cells, when the week number is shown): plus a `Tomorrow` column with tomorrow's items, one line each, only as many as fit. At 3 cells with the week number there is no Tomorrow column.
   - Always set every view's visibility on render: launchers merge partial updates into the previous views.
 - `Week view` widget (`WeekWidgetProvider`), 2x1 minimum, resizable both ways, follows the app's week start setting:
   - Height < 136dp (one row): 7-day strip with weekday (one letter below 250dp width), date, item color dots sized to the column width (`stripDotsCapacity`, 1–3) and `+N`; today highlighted.

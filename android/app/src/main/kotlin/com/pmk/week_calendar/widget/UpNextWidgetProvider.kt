@@ -14,7 +14,8 @@ import java.util.TimeZone
  * - 1x1: the ISO week number.
  * - 2x1: week number (hideable via "Show week number") left of the first
  *   item with its calendar color bar.
- * - Wider: the same plus a Tomorrow column, as many one-line rows as fit.
+ * - Wider: the same plus a Tomorrow column, as many one-line rows as fit. With
+ *   the week number shown, Tomorrow starts at 4 cells (3 cells stay week + item).
  */
 class UpNextWidgetProvider : CalendarWidgetProvider() {
     override fun render(context: Context, manager: AppWidgetManager, widgetId: Int, now: Long, tz: TimeZone): Long =
@@ -30,7 +31,16 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
                 WidgetPrefs.calendarIds(context, widgetId),
             )
             val views = if (WidgetData.hasCalendarPermission(context)) {
-                upNext(context, widgetId, WidgetLogic.upNextLayoutFor(widthDp), events, now, tz, heightDp)
+                upNext(
+                    context,
+                    widgetId,
+                    WidgetLogic.upNextLayoutFor(widthDp, WidgetPrefs.showWeekNumber(context, widgetId)),
+                    events,
+                    now,
+                    tz,
+                    widthDp,
+                    heightDp,
+                )
             } else {
                 WidgetViews.permissionMessage(context)
             }
@@ -46,6 +56,7 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
             events: List<WidgetEvent>,
             now: Long,
             tz: TimeZone,
+            widthDp: Int,
             heightDp: Int,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_up_next)
@@ -69,7 +80,7 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
             views.setViewVisibility(R.id.next_panel, View.VISIBLE)
             views.setInt(R.id.widget_root, "setGravity", Gravity.START or Gravity.TOP)
             if (showWeekNumber) {
-                if (layout == UpNextLayout.SMALL) {
+                if (widthDp < WidgetLogic.WIDE_MIN_WIDTH_DP) {
                     // 2 cells (narrower on 5-column launchers): shrink so titles keep whole words.
                     views.setTextViewTextSize(R.id.week_number, TypedValue.COMPLEX_UNIT_SP, 28f)
                     views.setTextViewTextSize(R.id.next_title, TypedValue.COMPLEX_UNIT_SP, 14f)

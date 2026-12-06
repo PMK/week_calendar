@@ -37,14 +37,17 @@ data class AgendaLine(val text: String, val event: WidgetEvent?)
 object WidgetLogic {
     const val SMALL_MIN_WIDTH_DP = 110
     const val WIDE_MIN_WIDTH_DP = 220
+    /** With the week number shown, Tomorrow needs 4 cells (3 cells is ~222-276dp). */
+    const val WIDE_WITH_WEEK_NUMBER_MIN_WIDTH_DP = 290
     const val GRID_MIN_HEIGHT_DP = 136
     const val GRID_TEXT_MIN_WIDTH_DP = 250
     const val ROW_HEIGHT_DP = 20
     private val utc: TimeZone = TimeZone.getTimeZone("UTC")
 
-    fun upNextLayoutFor(widthDp: Int): UpNextLayout = when {
+    fun upNextLayoutFor(widthDp: Int, showWeekNumber: Boolean = false): UpNextLayout = when {
         widthDp < SMALL_MIN_WIDTH_DP -> UpNextLayout.TINY
-        widthDp < WIDE_MIN_WIDTH_DP -> UpNextLayout.SMALL
+        widthDp < (if (showWeekNumber) WIDE_WITH_WEEK_NUMBER_MIN_WIDTH_DP else WIDE_MIN_WIDTH_DP) ->
+            UpNextLayout.SMALL
         else -> UpNextLayout.WIDE
     }
 

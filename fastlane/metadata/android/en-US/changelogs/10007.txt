@@ -1,0 +1,1 @@
+- fix: hide Tomorrow in 3-cell Up next widgets with the week number

@@ -519,6 +519,12 @@ class _CalendarItemRow extends StatelessWidget {
               : null,
         ),
         child: Row(
+          // 2-line names: the time pill sits at the top, level with the
+          // title's first line (baselines align), instead of centered.
+          crossAxisAlignment: twoLines
+              ? CrossAxisAlignment.baseline
+              : CrossAxisAlignment.center,
+          textBaseline: TextBaseline.alphabetic,
           children: [
             if (isContinuation) ...[
               Icon(

@@ -2796,6 +2796,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(titleText().maxLines, 2);
+    // The wrapped title is taller than the time pill: the pill sits at the
+    // top, not centered.
+    expect(
+      tester.getCenter(find.text('08:00')).dy,
+      lessThan(tester.getCenter(find.text(longTitle)).dy - 1),
+    );
     // Only the event with notes shows the icon.
     expect(noteIcon, findsOneWidget);
     expect(

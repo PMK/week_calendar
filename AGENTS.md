@@ -18,7 +18,7 @@
 - The main screen is a one-week calendar view.
 - `AppBar`:
   - Left action: `Today`, disabled when current week is visible.
-  - Center title: `Week <number>, <year>`.
+  - Center title: `Week <number>, <year>`, numbered by the system locale's week rules (see Week Numbers).
   - Right action: hamburger menu icon that opens Settings.
 - Body:
   - Two-column week grid.
@@ -67,7 +67,7 @@
   - `Theme`: dialog with Light, Dark, Arctic, Forest Night, Ember Light, and Noderunners. Noderunners is a dark orange/black theme using a bright orange primary and stays at the bottom of the list.
   - `Text size`: dialog with Small (0.85), Default (1.0), Large (1.15), Extra large (1.3). Multiplies the system font scale for the week grid and day sheet only; the combined scale is clamped to 0.8–1.6 (`_TextSize.applyTo`) so fixed day cells stay usable. Persisted as `textSize`.
   - `End time display`: switch for grid item time ranges.
-  - `Show week number in icon`: switch under `End time display`; when enabled, the app's `LauncherIconManager` (via the `setLauncherIcon` MethodChannel call) sets the launcher icon to `icon_<visible ISO week number>`.
+  - `Show week number in icon`: switch under `End time display`; when enabled, the app's `LauncherIconManager` (via the `setLauncherIcon` MethodChannel call) sets the launcher icon to `icon_<current week number>`, the same number as the app title (Kotlin `LauncherIconManager.currentWeekIconName` picks it, overriding the name Flutter sends, so the alarm receiver and the app agree; weekly refresh alarm at the app's week start).
   - `Default alert`: dialog with alert defaults.
   - `Show birthdays`: switch under `Show week number in icon`. Enabling calls `getBirthdays` (requests `READ_CONTACTS`, requires a synced Google/Samsung/Outlook/Exchange/DAVx5 contacts account, reads `ContactsContract` birthday events). On any error the switch turns off and an `AlertDialog` shows the message. Reloads on startup and on settings pull to refresh.
   - `Show tasks`: switch under `Show birthdays`. Enabling calls `getTasks`: detects Tasks.org (`org.tasks.opentasks`) or OpenTasks (`org.dmfs.tasks`), requests their READ/WRITE_TASKS permissions and reads all non-deleted, non-cancelled tasks with a due date via the OpenTasks contract (`TaskProviders.kt`). All-day dues are UTC midnight and are mapped to that calendar date. No task app or any error turns the switch off with an `AlertDialog`. Reloads on startup and on settings pull to refresh. `setTaskCompleted` writes `status`/`completed` as a normal app (row becomes dirty) and requests an expedited upload sync so DAVx5 pushes it to CalDAV. jtx Board (different schema) is not supported. Recurring tasks only show their current due date.
@@ -87,10 +87,17 @@
 - Events are filtered by enabled calendar IDs; changing the selection reloads weeks in place.
 - Newly selected calendars are passed to `requestCalendarSync(calendarIds)`, which sets `VISIBLE = 1` (Android `Instances` queries from apps skip hidden calendars) and `SYNC_EVENTS = 1` (unsynced calendars have no local events), then syncs only accounts that were not syncing. Deselecting never changes Android calendar flags. See GitHub issue #1.
 
+## Week Numbers
+
+- All week numbers follow the system locale's week rules (first day of week and minimal days in week 1): nl-NL gives ISO-8601 (week 53 on Dec 31, 2026), en-US gives Sunday-based weeks where week 1 contains Jan 1 (week 1 of 2027 on Dec 31, 2026).
+- A displayed week (app title, week picker, widgets, icon, month widget rows) is numbered by its middle day (week start + 3 days), so the number is right even when the app's `Week starts on` differs from the locale's first day of week, and title, widgets and icon always agree.
+- Kotlin: `WidgetLogic.weekNumber` (`java.util.Calendar.getInstance(tz, Locale.getDefault())`) and `displayedWeekNumber`.
+- Dart: `_weekRules` (default ISO, `_isoWeekRules`) is loaded from the `getWeekRules` MethodChannel call (`firstWeekday` as Dart weekday, `minimalDays`) on startup and on every resume; `_weekOf` returns number and week-based year, `_weekOfWeekStarting` numbers a displayed week. No answer from Android resets to ISO.
+
 ## Home Screen Widgets
 
 - Widgets are native Android (Kotlin `RemoteViews`) in `android/app/src/main/kotlin/com/pmk/week_calendar/widget/`; they read `CalendarContract.Instances` directly and do not start Flutter.
-- `WidgetLogic.kt` holds all pure logic (layout choice, dots, short labels, up-next selection, day items, labels, row fitting, week start, ISO week, next refresh). Keep it free of Android APIs; it is unit tested with JUnit 6 in `android/app/src/test/.../WidgetLogicTest.kt` (`cd android && ./gradlew :app:testDebugUnitTest`).
+- `WidgetLogic.kt` holds all pure logic (layout choice, dots, short labels, up-next selection, day items, labels, row fitting, week start, week number, next refresh). Keep it free of Android APIs; it is unit tested with JUnit 6 in `android/app/src/test/.../WidgetLogicTest.kt` (`cd android && ./gradlew :app:testDebugUnitTest`).
 - Sizes come from `OPTION_APPWIDGET_MIN_WIDTH` x `OPTION_APPWIDGET_MAX_HEIGHT` (portrait). Shared provider plumbing is `CalendarWidgetProvider`; shared views are in `WidgetViews`.
 - `Up next` widget (`UpNextWidgetProvider`), one row high, horizontal resize only (1x1, 2x1 and wider):
   - Width < 110dp (1x1): always only the centered `WEEK <n>`.
@@ -101,11 +108,12 @@
   - Height < 136dp (one row): 7-day strip with weekday (one letter below 250dp width), date, item color dots sized to the column width (`stripDotsCapacity`, 1–3) and `+N`; today highlighted.
   - Taller: compact grid (`Week <n>`, 3-left/4-right days, today highlighted, 1dp grid lines between days and columns). From 250dp wide each day shows its title left of one-line items with `+N more`; narrower (2 cells, e.g. 5-column launchers) each day shows its title with color dots below (`widget_week_day_dots`, `gridDotsCapacity`) and `+N`.
 - `Calendar` widget (`CalendarModesWidgetProvider`), 2x1 minimum, resizable both ways, one mode per widget (`CalendarMode`, default Month):
-  - Month: `Month YYYY`, weekday letters, 6 weeks from the week start with ISO week numbers (hidden below 180dp width), other months dimmed, today highlighted, a dot in the first item's color on days with items. When fewer rows fit, a window of weeks starting at the current week (`visibleMonthRows`).
+  - Month: `Month YYYY`, weekday letters, 6 weeks from the week start with week numbers (of each row's 4th day; hidden below 180dp width), other months dimmed, today highlighted, a dot in the first item's color on days with items. When fewer rows fit, a window of weeks starting at the current week (`visibleMonthRows`).
   - Agenda: day headers (`Today · Sun 6`, `Tomorrow · Mon 7`, `Tue 8`) for days with items over the next 14 days, one-line items under each; today hides ended items; cut to the rows that fit without a trailing lone header (`agendaLines`).
   - Today and tomorrow: two columns with day headers and one-line items (`+N more` on overflow).
   - The former "Week number and next item" mode moved to Up next's "Show week number"; saved widgets with it fall back to Month.
 - Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show week number" for Up next (default on; hides it at 2x1 and wider only), and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
+- Week numbers (Up next, Week view title) use `WidgetLogic.displayedWeekNumber` and month rows `WidgetLogic.weekNumber`; see Week Numbers.
 - Colors follow the OS: `values`/`values-night` `widget_*` colors switch with system dark mode; on Android 12+ `values-v31`/`values-night-v31` map them to the system Material You palette (`@android:color/system_*`), so widgets match the wallpaper-based theme.
 - Refresh: `updatePeriodMillis` 30 min, an inexact alarm per provider at the next start/end/midnight (`WidgetRefresh.scheduleAt`), and `WidgetRefresh.updateAll` after app writes and in `MainActivity.onPause`. Tapping a widget opens the app.
 
@@ -211,6 +219,6 @@ Latest local verification from 2026-05-09:
 - Check layout constraints first. Calendar cells must stay fixed.
 - Check text overflow on narrow devices.
 - Check contrast for event item colors.
-- Check date logic around Sunday-start weeks, month boundaries, year boundaries, and ISO week labels.
+- Check date logic around Sunday-start weeks, month boundaries, year boundaries, and locale week numbers (ISO nl-NL vs Sunday-based en-US).
 - Check that provider filtering still includes Google, Samsung, Outlook/Exchange, and DAVx5 account types.
 - Check that tests do not depend on the real current date unless intentional.

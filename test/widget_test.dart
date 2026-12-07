@@ -29,6 +29,83 @@ void main() {
         .setMockMethodCallHandler(calendarChannel, null);
   });
 
+  testWidgets('week number in the title follows the locale week rules', (
+    WidgetTester tester,
+  ) async {
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'getWeekRules') {
+            // en-US: weeks start on Sunday, week 1 contains January 1.
+            return {'firstWeekday': DateTime.sunday, 'minimalDays': 1};
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    // The displayed Monday-start week is numbered by its Thursday.
+    final thursday = _startOfWeek(DateTime.now()).add(const Duration(days: 3));
+    final sunday = DateTime(
+      thursday.year,
+      thursday.month,
+      thursday.day - thursday.weekday % 7,
+    );
+    final saturday = DateTime(sunday.year, sunday.month, sunday.day + 6);
+    final String expected;
+    if (saturday.year > sunday.year) {
+      expected = 'Week 1, ${saturday.year}';
+    } else {
+      final jan1 = DateTime.utc(sunday.year);
+      final firstSunday = jan1.subtract(Duration(days: jan1.weekday % 7));
+      final number =
+          DateTime.utc(
+                sunday.year,
+                sunday.month,
+                sunday.day,
+              ).difference(firstSunday).inDays ~/
+              7 +
+          1;
+      expected = 'Week $number, ${sunday.year}';
+    }
+
+    expect(find.text(expected), findsOneWidget);
+  });
+
+  testWidgets('week number uses the minimal days in week 1 rule', (
+    WidgetTester tester,
+  ) async {
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'getWeekRules') {
+            // Week 1 is the first full Monday-Sunday week of the year.
+            return {'firstWeekday': DateTime.monday, 'minimalDays': 7};
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    DateTime firstMonday(int year) {
+      final jan1 = DateTime.utc(year);
+      return jan1.add(Duration(days: (8 - jan1.weekday) % 7));
+    }
+
+    final today = DateTime.now();
+    final monday = _startOfWeek(today);
+    final mondayUtc = DateTime.utc(monday.year, monday.month, monday.day);
+    var year = mondayUtc.year;
+    if (mondayUtc.isBefore(firstMonday(year))) {
+      year--;
+    }
+    final number = mondayUtc.difference(firstMonday(year)).inDays ~/ 7 + 1;
+
+    expect(find.text('Week $number, $year'), findsOneWidget);
+  });
+
   testWidgets('shows the current week calendar grid', (
     WidgetTester tester,
   ) async {

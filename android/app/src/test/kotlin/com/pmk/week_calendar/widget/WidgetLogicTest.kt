@@ -1,6 +1,7 @@
 package com.pmk.week_calendar.widget
 
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -229,11 +230,34 @@ class WidgetLogicTest {
     }
 
     @Test
-    fun `iso week numbers handle year boundaries`() {
-        assertEquals(49, WidgetLogic.isoWeek(now, tz))
-        assertEquals(53, WidgetLogic.isoWeek(at(2026, 12, 31), tz))
-        assertEquals(53, WidgetLogic.isoWeek(at(2027, 1, 3), tz))
-        assertEquals(1, WidgetLogic.isoWeek(at(2027, 1, 4), tz))
+    fun `week numbers follow the locale's week rules`() {
+        val iso = Locale.forLanguageTag("nl-NL")
+        assertEquals(49, WidgetLogic.weekNumber(now, tz, iso))
+        assertEquals(53, WidgetLogic.weekNumber(at(2026, 12, 31), tz, iso))
+        assertEquals(53, WidgetLogic.weekNumber(at(2027, 1, 3), tz, iso))
+        assertEquals(1, WidgetLogic.weekNumber(at(2027, 1, 4), tz, iso))
+
+        // US: weeks start on Sunday and week 1 contains January 1.
+        val us = Locale.US
+        assertEquals(49, WidgetLogic.weekNumber(now, tz, us))
+        assertEquals(50, WidgetLogic.weekNumber(at(2026, 12, 6), tz, us))
+        assertEquals(1, WidgetLogic.weekNumber(at(2026, 12, 31), tz, us))
+        assertEquals(1, WidgetLogic.weekNumber(at(2027, 1, 2), tz, us))
+        assertEquals(2, WidgetLogic.weekNumber(at(2027, 1, 3), tz, us))
+    }
+
+    @Test
+    fun `displayed week number uses the middle of the week the app shows`() {
+        val sunday = at(2026, 12, 13, 12)
+        // Monday start shows Dec 7-13: week 50 in both locales.
+        assertEquals(50, WidgetLogic.displayedWeekNumber(sunday, tz, false, Locale.US))
+        assertEquals(50, WidgetLogic.displayedWeekNumber(sunday, tz, false, Locale.forLanguageTag("nl-NL")))
+        // Sunday start shows Dec 13-19: week 51 in both locales.
+        assertEquals(51, WidgetLogic.displayedWeekNumber(sunday, tz, true, Locale.US))
+        assertEquals(51, WidgetLogic.displayedWeekNumber(sunday, tz, true, Locale.forLanguageTag("nl-NL")))
+        // Week across New Year: US calls it week 1 of 2027, ISO week 53.
+        assertEquals(1, WidgetLogic.displayedWeekNumber(at(2026, 12, 29), tz, true, Locale.US))
+        assertEquals(53, WidgetLogic.displayedWeekNumber(at(2026, 12, 29), tz, false, Locale.forLanguageTag("nl-NL")))
     }
 
     @Test

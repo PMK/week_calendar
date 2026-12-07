@@ -46,7 +46,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
             widthDp: Int,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_week_strip)
-            views.setTextViewText(R.id.week_title, "Week ${WidgetLogic.isoWeek(now, tz)}")
+            views.setTextViewText(R.id.week_title, "Week ${WidgetLogic.displayedWeekNumber(now, tz, WidgetViews.startsOnSunday(context))}")
             views.removeAllViews(R.id.strip_days)
             val today = WidgetLogic.dayKey(now, tz)
             // Seven columns in two cells only fit a one-letter weekday.
@@ -115,7 +115,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_week)
             // Narrow grids (2 cells wide) have no room for text: show color dots.
             val dotsOnly = widthDp < WidgetLogic.GRID_TEXT_MIN_WIDTH_DP
-            views.setTextViewText(R.id.week_title, "Week ${WidgetLogic.isoWeek(now, tz)}")
+            views.setTextViewText(R.id.week_title, "Week ${WidgetLogic.displayedWeekNumber(now, tz, WidgetViews.startsOnSunday(context))}")
             views.removeAllViews(R.id.week_left)
             views.removeAllViews(R.id.week_right)
             val today = WidgetLogic.dayKey(now, tz)

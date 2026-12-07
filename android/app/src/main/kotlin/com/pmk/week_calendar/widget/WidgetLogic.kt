@@ -259,13 +259,23 @@ object WidgetLogic {
         ]
     }
 
-    /** ISO-8601 week number of the day containing [millis]. */
-    fun isoWeek(millis: Long, tz: TimeZone): Int =
-        Calendar.getInstance(tz).apply {
-            firstDayOfWeek = Calendar.MONDAY
-            minimalDaysInFirstWeek = 4
-            timeInMillis = millis
-        }.get(Calendar.WEEK_OF_YEAR)
+    /**
+     * Week number of the day containing [millis] by [locale]'s week rules (first day of
+     * the week and minimal days in week 1): ISO-8601 for e.g. nl-NL, Sunday-based for en-US.
+     */
+    fun weekNumber(millis: Long, tz: TimeZone, locale: Locale = Locale.getDefault()): Int =
+        Calendar.getInstance(tz, locale).apply { timeInMillis = millis }.get(Calendar.WEEK_OF_YEAR)
+
+    /**
+     * Number of the week containing [now] as the app shows it (Monday or Sunday start),
+     * taken from its middle day, so widgets, icon and the app title always agree.
+     */
+    fun displayedWeekNumber(
+        now: Long,
+        tz: TimeZone,
+        startsOnSunday: Boolean,
+        locale: Locale = Locale.getDefault(),
+    ): Int = weekNumber(startOfDay(weekStart(now, tz, startsOnSunday), tz, 3), tz, locale)
 
     /** Earliest moment the shown content can change: next start/end or midnight. */
     fun nextRefresh(events: List<WidgetEvent>, now: Long, tz: TimeZone): Long {

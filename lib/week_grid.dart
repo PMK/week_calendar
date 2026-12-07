@@ -630,24 +630,43 @@ int _daysSinceWeekStart(DateTime date, _WeekStartDay weekStartDay) {
   };
 }
 
-int _isoWeekNumberFor(DateTime date) {
-  final currentDate = DateTime(date.year, date.month, date.day);
-  final thursday = currentDate.add(
-    Duration(days: DateTime.thursday - currentDate.weekday),
-  );
-  final firstThursday = DateTime(thursday.year, DateTime.january, 4);
-  final firstWeekStart = _startOfWeekFor(firstThursday, _WeekStartDay.monday);
+/// Week numbering rules of the system locale: first day of the week
+/// (`DateTime.monday`..`DateTime.sunday`) and minimal days in week 1.
+/// ISO-8601 until Android reports the locale's rules (`getWeekRules`).
+const _isoWeekRules = (firstWeekday: DateTime.monday, minimalDays: 4);
+var _weekRules = _isoWeekRules;
 
-  return thursday.difference(firstWeekStart).inDays ~/ 7 + 1;
+/// First day of week 1 of [year] under [_weekRules].
+DateTime _week1Start(int year) {
+  final jan1 = DateTime.utc(year);
+  final start = jan1.subtract(
+    Duration(days: (jan1.weekday - _weekRules.firstWeekday + 7) % 7),
+  );
+  // Week 1 is the first week with at least `minimalDays` days in the year.
+  return 7 - jan1.difference(start).inDays >= _weekRules.minimalDays
+      ? start
+      : start.add(const Duration(days: 7));
 }
 
-int _isoWeekYearFor(DateTime date) {
-  final currentDate = DateTime(date.year, date.month, date.day);
-  final thursday = currentDate.add(
-    Duration(days: DateTime.thursday - currentDate.weekday),
+/// Week number and week-based year of [date] under [_weekRules].
+({int number, int year}) _weekOf(DateTime date) {
+  final day = DateTime.utc(date.year, date.month, date.day);
+  var year = day.year;
+  if (!day.isBefore(_week1Start(year + 1))) {
+    year++;
+  } else if (day.isBefore(_week1Start(year))) {
+    year--;
+  }
+  return (
+    number: day.difference(_week1Start(year)).inDays ~/ 7 + 1,
+    year: year,
   );
+}
 
-  return thursday.year;
+/// Week of a displayed week, by its middle day: right even when the
+/// app's week start differs from the locale's.
+({int number, int year}) _weekOfWeekStarting(DateTime weekStart) {
+  return _weekOf(DateTime(weekStart.year, weekStart.month, weekStart.day + 3));
 }
 
 String _weekdayShortName(int weekday) {

@@ -8,8 +8,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PackageManager.ComponentEnabledSetting
 import android.os.Build
-import java.util.Calendar
-import java.util.Locale
+import com.pmk.week_calendar.widget.WidgetLogic
+import com.pmk.week_calendar.widget.WidgetViews
+import java.util.TimeZone
 
 internal object LauncherIconManager {
     const val settingsName = "week_calendar_settings"
@@ -55,7 +56,7 @@ internal object LauncherIconManager {
             return
         }
 
-        requestLauncherIcon(context, "icon_${currentIsoWeekNumber()}")
+        requestLauncherIcon(context, currentWeekIconName(context))
         scheduleNextUpdate(context)
     }
 
@@ -147,7 +148,7 @@ internal object LauncherIconManager {
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.set(
             AlarmManager.RTC_WAKEUP,
-            nextIsoWeekStartMillis(),
+            nextWeekStartMillis(context),
             updatePendingIntent(context),
         )
     }
@@ -170,27 +171,21 @@ internal object LauncherIconManager {
         )
     }
 
-    private fun currentIsoWeekNumber(): Int {
-        return isoCalendar().get(Calendar.WEEK_OF_YEAR).coerceIn(1, 53)
+    /** Icon for the current week as the app shows it, numbered by the system locale's rules. */
+    fun currentWeekIconName(context: Context): String {
+        val week = WidgetLogic.displayedWeekNumber(
+            System.currentTimeMillis(),
+            TimeZone.getDefault(),
+            WidgetViews.startsOnSunday(context),
+        )
+        return "icon_${week.coerceIn(1, 53)}"
     }
 
-    private fun nextIsoWeekStartMillis(): Long {
-        return isoCalendar().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-            val daysUntilMonday =
-                (Calendar.MONDAY - get(Calendar.DAY_OF_WEEK) + 7) % 7
-            add(Calendar.DAY_OF_YEAR, if (daysUntilMonday == 0) 7 else daysUntilMonday)
-        }.timeInMillis
-    }
-
-    private fun isoCalendar(): Calendar {
-        return Calendar.getInstance(Locale.ROOT).apply {
-            firstDayOfWeek = Calendar.MONDAY
-            minimalDaysInFirstWeek = 4
-        }
+    /** Next midnight that starts a week in the app (Monday or Sunday). */
+    private fun nextWeekStartMillis(context: Context): Long {
+        val tz = TimeZone.getDefault()
+        val now = System.currentTimeMillis()
+        return WidgetLogic.startOfDay(WidgetLogic.weekStart(now, tz, WidgetViews.startsOnSunday(context)), tz, 7)
     }
 
     private fun launcherComponent(context: Context, iconName: String?): ComponentName {

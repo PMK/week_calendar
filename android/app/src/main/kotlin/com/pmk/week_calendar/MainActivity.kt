@@ -92,6 +92,16 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "getAppSettings" -> result.success(getAppSettings())
+                "getWeekRules" -> {
+                    // System locale week rules; Dart weekday: Monday = 1 ... Sunday = 7.
+                    val calendar = java.util.Calendar.getInstance(java.util.Locale.getDefault())
+                    result.success(
+                        mapOf(
+                            "firstWeekday" to (calendar.firstDayOfWeek + 5) % 7 + 1,
+                            "minimalDays" to calendar.minimalDaysInFirstWeek,
+                        ),
+                    )
+                }
                 "saveAppSettings" -> {
                     saveAppSettings(call.arguments as? Map<*, *>, result)
                 }
@@ -187,7 +197,11 @@ class MainActivity : FlutterActivity() {
         }
 
         return try {
-            LauncherIconManager.requestLauncherIcon(this, iconName)
+            // Kotlin is the source of truth so the alarm receiver and the app pick the same icon.
+            LauncherIconManager.requestLauncherIcon(
+                this,
+                iconName?.let { LauncherIconManager.currentWeekIconName(this) },
+            )
             result.success(true)
         } catch (error: IllegalArgumentException) {
             result.error("ICON_CHANGE_FAILED", error.message, null)

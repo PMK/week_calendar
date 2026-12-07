@@ -265,7 +265,7 @@ class _WeekPickerRow extends StatelessWidget {
             SizedBox(
               width: 42,
               child: Text(
-                '${_isoWeekNumberFor(weekStart)}',
+                '${_weekOfWeekStarting(weekStart).number}',
                 key: ValueKey('week-picker-week-number-${_dateKey(weekStart)}'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(

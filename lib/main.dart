@@ -118,6 +118,16 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     _searchController.addListener(_handleSearchChanged);
     _enabledCalendarIds = {};
     _loadSettingsAndDisplayedWeekEvents();
+    unawaited(_loadWeekRules());
+  }
+
+  /// Week numbers follow the system locale; re-read on resume in case the
+  /// language or first day of week changed.
+  Future<void> _loadWeekRules() async {
+    final rules = await _settingsGateway.loadWeekRules() ?? _isoWeekRules;
+    if (rules != _weekRules && mounted) {
+      setState(() => _weekRules = rules);
+    }
   }
 
   @override
@@ -135,14 +145,16 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_loadWeekRules());
       unawaited(_syncLauncherIconWithCurrentWeek());
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final weekNumber = _isoWeekNumber(_displayedWeekStart);
-    final weekYear = _isoWeekYear(_displayedWeekStart);
+    final week = _weekOfWeekStarting(_displayedWeekStart);
+    final weekNumber = week.number;
+    final weekYear = week.year;
 
     return Scaffold(
       appBar: AppBar(
@@ -1330,7 +1342,9 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   }
 
   Future<void> _syncLauncherIconWithCurrentWeek() async {
-    final weekNumber = _isoWeekNumber(DateTime.now()).clamp(1, 53);
+    final weekNumber = _weekOfWeekStarting(
+      _startOfWeekFor(DateTime.now(), _weekStartDay),
+    ).number.clamp(1, 53);
     final iconName = _showWeekNumberInIcon ? 'icon_$weekNumber' : null;
     _scheduleLauncherIconCurrentWeekRefresh();
 
@@ -1539,14 +1553,6 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     return currentDate.subtract(
       Duration(days: _daysSinceWeekStart(date, weekStartDay)),
     );
-  }
-
-  int _isoWeekNumber(DateTime date) {
-    return _isoWeekNumberFor(date);
-  }
-
-  int _isoWeekYear(DateTime date) {
-    return _isoWeekYearFor(date);
   }
 
   bool _isSameDay(DateTime first, DateTime second) {
@@ -2322,6 +2328,25 @@ class _SettingsGateway {
           for (final id in enabledCalendarRows) id.toString(),
       },
     );
+  }
+
+  /// The system locale's week rules, or null where Android cannot answer.
+  Future<({int firstWeekday, int minimalDays})?> loadWeekRules() async {
+    try {
+      final row = await _channel.invokeMapMethod<dynamic, dynamic>(
+        'getWeekRules',
+      );
+      final firstWeekday = row?['firstWeekday'];
+      final minimalDays = row?['minimalDays'];
+      if (firstWeekday is int && minimalDays is int) {
+        return (firstWeekday: firstWeekday, minimalDays: minimalDays);
+      }
+    } on MissingPluginException {
+      // Tests and unsupported platforms keep ISO-8601.
+    } on PlatformException {
+      // Keep the current rules.
+    }
+    return null;
   }
 
   Future<void> save(_SavedSettings settings) async {

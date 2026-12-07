@@ -93,7 +93,8 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
             for (week in WidgetLogic.visibleMonthRows(grid, today, fit)) {
                 val rowViews = RemoteViews(context.packageName, R.layout.widget_month_row).apply {
                     if (showWeekNumbers) {
-                        setTextViewText(R.id.week_no, "${WidgetLogic.isoWeek(startOfKey(week.first(), tz), tz)}")
+                        // Number by the mid-row day: correct even when rows start on another day than the locale week.
+                        setTextViewText(R.id.week_no, "${WidgetLogic.weekNumber(startOfKey(week[3], tz), tz)}")
                     } else {
                         setViewVisibility(R.id.week_no, View.GONE)
                     }

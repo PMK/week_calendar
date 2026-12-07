@@ -64,7 +64,7 @@ class _WeekGrid extends StatelessWidget {
       (index) => weekStart.add(Duration(days: index)),
     );
     final padding = EdgeInsets.all(
-      8 * (_GridDisplay.maybeOf(context)?.margins.scale ?? 1),
+      8 * (_GridDisplay.maybeOf(context)?.margins.outerScale ?? 1),
     );
 
     if (layout == _WeekLayout.rows) {
@@ -250,7 +250,8 @@ class _DayCell extends StatelessWidget {
         : colorScheme.surface;
     final hasOverflowEvents =
         birthdays.length + tasks.length + events.length > 3;
-    final spacing = _GridDisplay.maybeOf(context)?.margins.scale ?? 1;
+    final margins = _GridDisplay.maybeOf(context)?.margins ?? _Margins.normal;
+    final spacing = margins.scale;
     final transferDateSelected = selectTransferDate;
     final headingColor = isToday
         ? colorScheme.onPrimaryContainer
@@ -286,7 +287,7 @@ class _DayCell extends StatelessWidget {
           : null,
       child: Container(
         key: ValueKey('day-cell-${day.weekday}'),
-        margin: EdgeInsets.all((compact ? 3 : 6) * spacing),
+        margin: EdgeInsets.all((compact ? 3 : 6) * margins.outerScale),
         padding: EdgeInsets.all((compact ? 8 : 12) * spacing),
         decoration: BoxDecoration(
           color: backgroundColor,

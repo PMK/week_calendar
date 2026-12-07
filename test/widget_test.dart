@@ -2812,6 +2812,21 @@ void main() {
     expect(savedSettings.last['margins'], 'compact');
     expect(savedSettings.last['twoLineEventNames'], isTrue);
     expect(savedSettings.last['showNoteIcon'], isTrue);
+
+    // Large adds space inside days only; margins between days stay normal.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-margins-dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Large').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+
+    final largeCell = tester.widget<Container>(mondayCell);
+    expect(largeCell.margin, const EdgeInsets.all(6));
+    expect(largeCell.padding, const EdgeInsets.all(18));
+    expect(savedSettings.last['margins'], 'large');
   });
 
   testWidgets('updates settings dialog and switch values', (

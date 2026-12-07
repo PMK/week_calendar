@@ -1179,6 +1179,10 @@ enum _Margins {
 
   final String label;
   final double scale;
+
+  /// Grid padding and gaps between day cells: Large keeps them normal and
+  /// only adds space inside the days.
+  double get outerScale => scale < 1 ? scale : 1;
 }
 
 enum _TextSize {

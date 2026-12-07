@@ -66,7 +66,7 @@
   - `Week layout`: dialog with Two columns (default 3-left/4-right) and Rows (one full-width row per day). Persisted as `weekLayout`.
   - `Theme`: dialog with Light, Dark, Arctic, Forest Night, Ember Light, and Noderunners. Noderunners is a dark orange/black theme using a bright orange primary and stays at the bottom of the list.
   - `Text size`: dialog with Small (0.85), Default (1.0), Large (1.15), Extra large (1.3). Multiplies the system font scale for the week grid and day sheet only; the combined scale is clamped to 0.8–1.6 (`_TextSize.applyTo`) so fixed day cells stay usable. Persisted as `textSize`.
-  - `Margins`: `DropdownButton` with Compact (0.5), Normal (1.0, default), Large (1.5). Scales the week grid's outer padding, day cell margin and padding, heading gap and item spacing (`_Margins.scale`). Persisted as `margins`.
+  - `Margins`: `DropdownButton` with Compact (0.5), Normal (1.0, default), Large (1.5). Compact scales the week grid's outer padding, day cell margin and padding, heading gap and item spacing (`_Margins.scale`); Large only scales the space inside day cells (padding, heading gap, item spacing) and keeps the outer padding and cell margins normal (`_Margins.outerScale`). Persisted as `margins`.
   - `End time display`: switch for grid item time ranges.
   - `2-line event name`: switch (default off). Event titles in the week grid wrap to at most 2 lines (then ellipsis); rows grow only when a title wraps. Persisted as `twoLineEventNames`.
   - `Show note icon`: switch (default off). Events with notes (`DESCRIPTION`) show a small `sticky_note_2_outlined` icon at the right end of their grid row. Persisted as `showNoteIcon`.

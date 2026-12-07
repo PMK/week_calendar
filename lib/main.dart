@@ -67,6 +67,9 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   var _themePreference = _ThemePreference.light;
   var _showEndTimeDisplay = false;
   var _textSize = _TextSize.normal;
+  var _margins = _Margins.normal;
+  var _twoLineEventNames = false;
+  var _showNoteIcon = false;
   var _weekLayout = _WeekLayout.columns;
   var _showWeekNumberInIcon = false;
   var _showBirthdays = false;
@@ -232,31 +235,36 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
                 child: Stack(
                   children: [
                     _calendarTextSize(
-                      child: PageView.builder(
-                        key: const ValueKey('week-page-view'),
-                        controller: _weekPageController,
-                        onPageChanged: _handleWeekPageChanged,
-                        itemBuilder: (context, page) {
-                          final weekStart = _weekStartForPage(page);
+                      child: _GridDisplay(
+                        margins: _margins,
+                        twoLineEventNames: _twoLineEventNames,
+                        showNoteIcon: _showNoteIcon,
+                        child: PageView.builder(
+                          key: const ValueKey('week-page-view'),
+                          controller: _weekPageController,
+                          onPageChanged: _handleWeekPageChanged,
+                          itemBuilder: (context, page) {
+                            final weekStart = _weekStartForPage(page);
 
-                          return _WeekGrid(
-                            weekStart: weekStart,
-                            layout: _weekLayout,
-                            eventsByDate: _eventsForWeek(weekStart),
-                            birthdays: _birthdays,
-                            tasks: _tasks,
-                            toggleTask: _toggleTask,
-                            showEndTimeDisplay: _showEndTimeDisplay,
-                            selectedSearchResult: _selectedSearchResult,
-                            openDay: _showDayEventsBottomSheet,
-                            addEvent: _showNewEventBottomSheet,
-                            openEvent: _showEventDetailsBottomSheet,
-                            eventActions: _showEventActions,
-                            selectTransferDate: _eventTransfer == null
-                                ? null
-                                : _handleEventTransferDateSelected,
-                          );
-                        },
+                            return _WeekGrid(
+                              weekStart: weekStart,
+                              layout: _weekLayout,
+                              eventsByDate: _eventsForWeek(weekStart),
+                              birthdays: _birthdays,
+                              tasks: _tasks,
+                              toggleTask: _toggleTask,
+                              showEndTimeDisplay: _showEndTimeDisplay,
+                              selectedSearchResult: _selectedSearchResult,
+                              openDay: _showDayEventsBottomSheet,
+                              addEvent: _showNewEventBottomSheet,
+                              openEvent: _showEventDetailsBottomSheet,
+                              eventActions: _showEventActions,
+                              selectTransferDate: _eventTransfer == null
+                                  ? null
+                                  : _handleEventTransferDateSelected,
+                            );
+                          },
+                        ),
                       ),
                     ),
                     if (_eventTransfer != null)
@@ -758,6 +766,9 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _themePreference = settings.themePreference;
         _showEndTimeDisplay = settings.showEndTimeDisplay;
         _textSize = settings.textSize;
+        _margins = settings.margins;
+        _twoLineEventNames = settings.twoLineEventNames;
+        _showNoteIcon = settings.showNoteIcon;
         _weekLayout = settings.weekLayout;
         _showWeekNumberInIcon = settings.showWeekNumberInIcon;
         _showBirthdays = settings.showBirthdays;
@@ -940,6 +951,9 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           themePreference: _themePreference,
           showEndTimeDisplay: _showEndTimeDisplay,
           textSize: _textSize,
+          margins: _margins,
+          twoLineEventNames: _twoLineEventNames,
+          showNoteIcon: _showNoteIcon,
           weekLayout: _weekLayout,
           showWeekNumberInIcon: _showWeekNumberInIcon,
           showBirthdays: _showBirthdays,
@@ -971,7 +985,10 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           weekLayout: _weekLayout,
           themePreference: _themePreference,
           textSize: _textSize,
+          margins: _margins,
           showEndTimeDisplay: _showEndTimeDisplay,
+          twoLineEventNames: _twoLineEventNames,
+          showNoteIcon: _showNoteIcon,
           showWeekNumberInIcon: _showWeekNumberInIcon,
           showBirthdays: _showBirthdays,
           showTasks: _showTasks,
@@ -1017,6 +1034,24 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           onTextSizeChanged: (textSize) {
             setState(() {
               _textSize = textSize;
+            });
+            _saveSettings();
+          },
+          onMarginsChanged: (margins) {
+            setState(() {
+              _margins = margins;
+            });
+            _saveSettings();
+          },
+          onTwoLineEventNamesChanged: (twoLineEventNames) {
+            setState(() {
+              _twoLineEventNames = twoLineEventNames;
+            });
+            _saveSettings();
+          },
+          onShowNoteIconChanged: (showNoteIcon) {
+            setState(() {
+              _showNoteIcon = showNoteIcon;
             });
             _saveSettings();
           },
@@ -2316,6 +2351,12 @@ class _SettingsGateway {
         (layout) => layout.name == row['weekLayout']?.toString(),
         orElse: () => _WeekLayout.columns,
       ),
+      margins: _Margins.values.firstWhere(
+        (margins) => margins.name == row['margins']?.toString(),
+        orElse: () => _Margins.normal,
+      ),
+      twoLineEventNames: row['twoLineEventNames'] == true,
+      showNoteIcon: row['showNoteIcon'] == true,
       showWeekNumberInIcon: row['showWeekNumberInIcon'] == true,
       showBirthdays: row['showBirthdays'] == true,
       showTasks: row['showTasks'] == true,
@@ -2356,6 +2397,9 @@ class _SettingsGateway {
       'showEndTimeDisplay': settings.showEndTimeDisplay,
       'textSize': settings.textSize.name,
       'weekLayout': settings.weekLayout.name,
+      'margins': settings.margins.name,
+      'twoLineEventNames': settings.twoLineEventNames,
+      'showNoteIcon': settings.showNoteIcon,
       'showWeekNumberInIcon': settings.showWeekNumberInIcon,
       'showBirthdays': settings.showBirthdays,
       'showTasks': settings.showTasks,
@@ -2399,6 +2443,9 @@ class _SavedSettings {
     this.showEndTimeDisplay = false,
     this.textSize = _TextSize.normal,
     this.weekLayout = _WeekLayout.columns,
+    this.margins = _Margins.normal,
+    this.twoLineEventNames = false,
+    this.showNoteIcon = false,
     this.showWeekNumberInIcon = false,
     this.showBirthdays = false,
     this.showTasks = false,
@@ -2412,6 +2459,9 @@ class _SavedSettings {
   final bool showEndTimeDisplay;
   final _TextSize textSize;
   final _WeekLayout weekLayout;
+  final _Margins margins;
+  final bool twoLineEventNames;
+  final bool showNoteIcon;
   final bool showWeekNumberInIcon;
   final bool showBirthdays;
   final bool showTasks;

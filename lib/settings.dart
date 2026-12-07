@@ -8,7 +8,10 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.weekLayout,
     required this.themePreference,
     required this.textSize,
+    required this.margins,
     required this.showEndTimeDisplay,
+    required this.twoLineEventNames,
+    required this.showNoteIcon,
     required this.showWeekNumberInIcon,
     required this.showBirthdays,
     required this.showTasks,
@@ -22,7 +25,10 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.onWeekLayoutChanged,
     required this.onThemePreferenceChanged,
     required this.onTextSizeChanged,
+    required this.onMarginsChanged,
     required this.onShowEndTimeDisplayChanged,
+    required this.onTwoLineEventNamesChanged,
+    required this.onShowNoteIconChanged,
     required this.onShowWeekNumberInIconChanged,
     required this.onShowBirthdaysChanged,
     required this.onShowTasksChanged,
@@ -36,7 +42,10 @@ class _SettingsSideSheet extends StatefulWidget {
   final _WeekLayout weekLayout;
   final _ThemePreference themePreference;
   final _TextSize textSize;
+  final _Margins margins;
   final bool showEndTimeDisplay;
+  final bool twoLineEventNames;
+  final bool showNoteIcon;
   final bool showWeekNumberInIcon;
   final bool showBirthdays;
   final bool showTasks;
@@ -50,7 +59,10 @@ class _SettingsSideSheet extends StatefulWidget {
   final ValueChanged<_WeekLayout> onWeekLayoutChanged;
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
   final ValueChanged<_TextSize> onTextSizeChanged;
+  final ValueChanged<_Margins> onMarginsChanged;
   final ValueChanged<bool> onShowEndTimeDisplayChanged;
+  final ValueChanged<bool> onTwoLineEventNamesChanged;
+  final ValueChanged<bool> onShowNoteIconChanged;
   final ValueChanged<bool> onShowWeekNumberInIconChanged;
   final Future<bool> Function(bool) onShowBirthdaysChanged;
   final Future<bool> Function(bool) onShowTasksChanged;
@@ -69,7 +81,10 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late _WeekLayout _weekLayout;
   late _ThemePreference _themePreference;
   late _TextSize _textSize;
+  late _Margins _margins;
   late bool _showEndTimeDisplay;
+  late bool _twoLineEventNames;
+  late bool _showNoteIcon;
   late bool _showWeekNumberInIcon;
   late bool _showBirthdays;
   late bool _showTasks;
@@ -95,7 +110,10 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
     _weekLayout = widget.weekLayout;
     _themePreference = widget.themePreference;
     _textSize = widget.textSize;
+    _margins = widget.margins;
     _showEndTimeDisplay = widget.showEndTimeDisplay;
+    _twoLineEventNames = widget.twoLineEventNames;
+    _showNoteIcon = widget.showNoteIcon;
     _showWeekNumberInIcon = widget.showWeekNumberInIcon;
     _showBirthdays = widget.showBirthdays;
     _showTasks = widget.showTasks;
@@ -448,6 +466,35 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                   onTap: _showTextSizeDialog,
                                 ),
                                 ListTile(
+                                  key: const ValueKey('settings-margins-item'),
+                                  leading: const Icon(Icons.padding_outlined),
+                                  title: const Text('Margins'),
+                                  trailing: DropdownButton<_Margins>(
+                                    key: const ValueKey(
+                                      'settings-margins-dropdown',
+                                    ),
+                                    value: _margins,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      for (final margins in _Margins.values)
+                                        DropdownMenuItem(
+                                          value: margins,
+                                          child: Text(margins.label),
+                                        ),
+                                    ],
+                                    onChanged: (margins) {
+                                      if (margins == null ||
+                                          margins == _margins) {
+                                        return;
+                                      }
+                                      setState(() {
+                                        _margins = margins;
+                                      });
+                                      widget.onMarginsChanged(margins);
+                                    },
+                                  ),
+                                ),
+                                ListTile(
                                   key: const ValueKey(
                                     'settings-default-alert-item',
                                   ),
@@ -476,6 +523,36 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                       _showEndTimeDisplay = value;
                                     });
                                     widget.onShowEndTimeDisplayChanged(value);
+                                  },
+                                ),
+                                SwitchListTile(
+                                  key: const ValueKey(
+                                    'settings-two-line-event-names-item',
+                                  ),
+                                  secondary: const Icon(Icons.wrap_text),
+                                  title: const Text('2-line event name'),
+                                  value: _twoLineEventNames,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _twoLineEventNames = value;
+                                    });
+                                    widget.onTwoLineEventNamesChanged(value);
+                                  },
+                                ),
+                                SwitchListTile(
+                                  key: const ValueKey(
+                                    'settings-note-icon-item',
+                                  ),
+                                  secondary: const Icon(
+                                    Icons.sticky_note_2_outlined,
+                                  ),
+                                  title: const Text('Show note icon'),
+                                  value: _showNoteIcon,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _showNoteIcon = value;
+                                    });
+                                    widget.onShowNoteIconChanged(value);
                                   },
                                 ),
                                 SwitchListTile(
@@ -1090,6 +1167,18 @@ enum _WeekLayout {
 
   final String label;
   final String description;
+}
+
+/// Settings > Margins: scales the week grid's paddings, margins and gaps.
+enum _Margins {
+  compact('Compact', 0.5),
+  normal('Normal', 1),
+  large('Large', 1.5);
+
+  const _Margins(this.label, this.scale);
+
+  final String label;
+  final double scale;
 }
 
 enum _TextSize {

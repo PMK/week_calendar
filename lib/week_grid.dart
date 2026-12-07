@@ -1,5 +1,31 @@
 part of 'main.dart';
 
+/// Main grid display settings: Margins, 2-line event name and Show note icon.
+/// Rows reused elsewhere (day sheet, search) have no ancestor and use defaults.
+class _GridDisplay extends InheritedWidget {
+  const _GridDisplay({
+    required this.margins,
+    required this.twoLineEventNames,
+    required this.showNoteIcon,
+    required super.child,
+  });
+
+  final _Margins margins;
+  final bool twoLineEventNames;
+  final bool showNoteIcon;
+
+  static _GridDisplay? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_GridDisplay>();
+  }
+
+  @override
+  bool updateShouldNotify(_GridDisplay oldWidget) {
+    return margins != oldWidget.margins ||
+        twoLineEventNames != oldWidget.twoLineEventNames ||
+        showNoteIcon != oldWidget.showNoteIcon;
+  }
+}
+
 class _WeekGrid extends StatelessWidget {
   const _WeekGrid({
     required this.weekStart,
@@ -37,10 +63,13 @@ class _WeekGrid extends StatelessWidget {
       7,
       (index) => weekStart.add(Duration(days: index)),
     );
+    final padding = EdgeInsets.all(
+      8 * (_GridDisplay.maybeOf(context)?.margins.scale ?? 1),
+    );
 
     if (layout == _WeekLayout.rows) {
       return Padding(
-        padding: const EdgeInsets.all(8),
+        padding: padding,
         child: _DayColumn(
           days: days,
           compact: true,
@@ -60,7 +89,7 @@ class _WeekGrid extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(8),
+      padding: padding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -221,6 +250,7 @@ class _DayCell extends StatelessWidget {
         : colorScheme.surface;
     final hasOverflowEvents =
         birthdays.length + tasks.length + events.length > 3;
+    final spacing = _GridDisplay.maybeOf(context)?.margins.scale ?? 1;
     final transferDateSelected = selectTransferDate;
     final headingColor = isToday
         ? colorScheme.onPrimaryContainer
@@ -256,8 +286,8 @@ class _DayCell extends StatelessWidget {
           : null,
       child: Container(
         key: ValueKey('day-cell-${day.weekday}'),
-        margin: EdgeInsets.all(compact ? 3 : 6),
-        padding: EdgeInsets.all(compact ? 8 : 12),
+        margin: EdgeInsets.all((compact ? 3 : 6) * spacing),
+        padding: EdgeInsets.all((compact ? 8 : 12) * spacing),
         decoration: BoxDecoration(
           color: backgroundColor,
           border: Border.all(
@@ -302,7 +332,10 @@ class _DayCell extends StatelessWidget {
                       ),
               ),
             ),
-            SizedBox(height: compact ? 0 : 10, width: compact ? 10 : 0),
+            SizedBox(
+              height: compact ? 0 : 10 * spacing,
+              width: compact ? 10 * spacing : 0,
+            ),
             Expanded(
               child: ClipRect(
                 child: Stack(
@@ -326,7 +359,7 @@ class _DayCell extends StatelessWidget {
                           itemCount:
                               birthdays.length + tasks.length + events.length,
                           separatorBuilder: (context, index) {
-                            return const SizedBox(height: 6);
+                            return SizedBox(height: 6 * spacing);
                           },
                           itemBuilder: (context, itemIndex) {
                             if (itemIndex < birthdays.length) {
@@ -464,11 +497,18 @@ class _CalendarItemRow extends StatelessWidget {
     final titleTextColor = item.allDay
         ? coloredTextColor
         : colorScheme.onSurface;
+    final display = _GridDisplay.maybeOf(context);
+    final twoLines = display?.twoLineEventNames ?? false;
+    final hasNote =
+        (display?.showNoteIcon ?? false) &&
+        (item.notes?.trim().isNotEmpty ?? false);
 
     return Semantics(
-      label: '$timeLabel ${item.title}',
+      label: '$timeLabel ${item.title}${hasNote ? ', has note' : ''}',
       child: Container(
-        height: height,
+        // 2-line names grow the row only when the title wraps.
+        height: twoLines ? null : height,
+        constraints: const BoxConstraints(minHeight: height),
         padding: EdgeInsets.symmetric(horizontal: item.allDay ? 6 : 0),
         decoration: BoxDecoration(
           color: item.allDay ? item.color : Colors.transparent,
@@ -514,7 +554,7 @@ class _CalendarItemRow extends StatelessWidget {
             Expanded(
               child: Text(
                 item.title,
-                maxLines: 1,
+                maxLines: twoLines ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: titleTextColor,
@@ -523,6 +563,17 @@ class _CalendarItemRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (hasNote) ...[
+              const SizedBox(width: 4),
+              Icon(
+                Icons.sticky_note_2_outlined,
+                key: const ValueKey('event-note-icon'),
+                size: 13,
+                color: item.allDay
+                    ? coloredTextColor
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ],
           ],
         ),
       ),

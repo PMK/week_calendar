@@ -151,6 +151,9 @@ class MainActivity : FlutterActivity() {
             "showEndTimeDisplay" to preferences.getBoolean("showEndTimeDisplay", false),
             "textSize" to preferences.getString("textSize", null),
             "weekLayout" to preferences.getString("weekLayout", null),
+            "margins" to preferences.getString("margins", null),
+            "twoLineEventNames" to preferences.getBoolean("twoLineEventNames", false),
+            "showNoteIcon" to preferences.getBoolean("showNoteIcon", false),
             "showWeekNumberInIcon" to preferences.getBoolean("showWeekNumberInIcon", false),
             "showBirthdays" to preferences.getBoolean("showBirthdays", false),
             "showTasks" to preferences.getBoolean("showTasks", false),
@@ -178,6 +181,9 @@ class MainActivity : FlutterActivity() {
             .putBoolean("showEndTimeDisplay", arguments["showEndTimeDisplay"] == true)
             .putString("textSize", arguments["textSize"]?.toString())
             .putString("weekLayout", arguments["weekLayout"]?.toString())
+            .putString("margins", arguments["margins"]?.toString())
+            .putBoolean("twoLineEventNames", arguments["twoLineEventNames"] == true)
+            .putBoolean("showNoteIcon", arguments["showNoteIcon"] == true)
             .putBoolean("showWeekNumberInIcon", arguments["showWeekNumberInIcon"] == true)
             .putBoolean("showBirthdays", arguments["showBirthdays"] == true)
             .putBoolean("showTasks", arguments["showTasks"] == true)

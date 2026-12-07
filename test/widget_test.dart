@@ -2740,6 +2740,80 @@ void main() {
     );
   });
 
+  testWidgets('margins, 2-line event names and note icon settings', (
+    WidgetTester tester,
+  ) async {
+    const longTitle =
+        'Quarterly planning with the whole team and invited guests';
+    final savedSettings = <Map<dynamic, dynamic>>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'saveAppSettings') {
+            savedSettings.add(call.arguments as Map<dynamic, dynamic>);
+          }
+          if (call.method == 'getCalendarEvents') {
+            final events = _allDayAndTimedEventsForCurrentWeek();
+            return [
+              {...events[0], 'title': longTitle, 'notes': 'Bring slides'},
+              events[1],
+            ];
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    Text titleText() => tester.widget<Text>(find.text(longTitle));
+    final noteIcon = find.byKey(const ValueKey('event-note-icon'));
+    final mondayCell = find.byKey(const ValueKey('day-cell-1'));
+
+    // Defaults: one-line names, no note icon, normal margins.
+    expect(titleText().maxLines, 1);
+    expect(noteIcon, findsNothing);
+    expect(
+      tester.widget<Container>(mondayCell).margin,
+      const EdgeInsets.all(6),
+    );
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-margins-dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compact').last);
+    await tester.pumpAndSettle();
+    for (final key in [
+      'settings-two-line-event-names-item',
+      'settings-note-icon-item',
+    ]) {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+
+    expect(titleText().maxLines, 2);
+    // Only the event with notes shows the icon.
+    expect(noteIcon, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('day-cell-event-1-1')),
+        matching: noteIcon,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<Container>(mondayCell).margin,
+      const EdgeInsets.all(3),
+    );
+    expect(savedSettings.last['margins'], 'compact');
+    expect(savedSettings.last['twoLineEventNames'], isTrue);
+    expect(savedSettings.last['showNoteIcon'], isTrue);
+  });
+
   testWidgets('updates settings dialog and switch values', (
     WidgetTester tester,
   ) async {

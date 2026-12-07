@@ -31,7 +31,7 @@
     - Right column: Wednesday, Thursday, Friday, Saturday.
   - If Settings > `Week layout` is Rows: seven full-width rows stacked in week-start order. Each row has a fixed 52 px heading on the left (short day name over `MMM d`, shrunk with `FittedBox` when rows are short) and items on the right; margins/padding are tighter (`compact`).
   - Day cell headers show day name on left and `MMM d` on right (columns layout).
-  - Timed calendar item rows show a colored time pill (`HH:mm`) and a one-line title with ellipsis on the cell background. Keep the time/title gap tight.
+  - Timed calendar item rows show a colored time pill (`HH:mm`) and a one-line title with ellipsis (two lines with Settings > `2-line event name`) on the cell background. Keep the time/title gap tight.
   - All-day calendar item rows have background color across the whole row and show only the title, not an `All day` label.
   - Calendar item text on colored backgrounds is white or black based on background luminance for contrast.
   - Multi-day events repeat in each visible day cell. On continued days, including the first visible day if the event started before this week, prepend the `keyboard_return`/enter icon.
@@ -66,7 +66,11 @@
   - `Week layout`: dialog with Two columns (default 3-left/4-right) and Rows (one full-width row per day). Persisted as `weekLayout`.
   - `Theme`: dialog with Light, Dark, Arctic, Forest Night, Ember Light, and Noderunners. Noderunners is a dark orange/black theme using a bright orange primary and stays at the bottom of the list.
   - `Text size`: dialog with Small (0.85), Default (1.0), Large (1.15), Extra large (1.3). Multiplies the system font scale for the week grid and day sheet only; the combined scale is clamped to 0.8–1.6 (`_TextSize.applyTo`) so fixed day cells stay usable. Persisted as `textSize`.
+  - `Margins`: `DropdownButton` with Compact (0.5), Normal (1.0, default), Large (1.5). Scales the week grid's outer padding, day cell margin and padding, heading gap and item spacing (`_Margins.scale`). Persisted as `margins`.
   - `End time display`: switch for grid item time ranges.
+  - `2-line event name`: switch (default off). Event titles in the week grid wrap to at most 2 lines (then ellipsis); rows grow only when a title wraps. Persisted as `twoLineEventNames`.
+  - `Show note icon`: switch (default off). Events with notes (`DESCRIPTION`) show a small `sticky_note_2_outlined` icon at the right end of their grid row. Persisted as `showNoteIcon`.
+  - Margins, 2-line event name and Show note icon reach the grid through the `_GridDisplay` InheritedWidget around the week `PageView`; rows in the day sheet and search have no ancestor and keep the defaults.
   - `Show week number in icon`: switch under `End time display`; when enabled, the app's `LauncherIconManager` (via the `setLauncherIcon` MethodChannel call) sets the launcher icon to `icon_<current week number>`, the same number as the app title (Kotlin `LauncherIconManager.currentWeekIconName` picks it, overriding the name Flutter sends, so the alarm receiver and the app agree; weekly refresh alarm at the app's week start).
   - `Default alert`: dialog with alert defaults.
   - `Show birthdays`: switch under `Show week number in icon`. Enabling calls `getBirthdays` (requests `READ_CONTACTS`, requires a synced Google/Samsung/Outlook/Exchange/DAVx5 contacts account, reads `ContactsContract` birthday events). On any error the switch turns off and an `AlertDialog` shows the message. Reloads on startup and on settings pull to refresh.
@@ -75,7 +79,7 @@
   - Divider.
   - About section with app version.
 - The former `DAVx5` settings item was removed. Do not re-add a provider-specific settings row unless explicitly requested.
-- Settings order is `Calendars`, `Jump to week`, `Week starts on`, `Week layout`, `Theme`, `Text size`, `Default alert`, `End time display`, `Show week number in icon`, `Show birthdays`, `Show tasks`, divider, About.
+- Settings order is `Calendars`, `Jump to week`, `Week starts on`, `Week layout`, `Theme`, `Text size`, `Margins`, `Default alert`, `End time display`, `2-line event name`, `Show note icon`, `Show week number in icon`, `Show birthdays`, `Show tasks`, divider, About.
 - Android launcher entries are all activity aliases: `.DEFAULT` is the normal icon and `.icon_1` through `.icon_53` are week-number icons. `MainActivity` is not itself a launcher entry.
 - Launcher aliases point at `*_adaptive` mipmap XML resources. On Android 8+ these set the Android adaptive-icon background layer to `#333333` and use the transparent PNGs as foregrounds; do not flatten the PNG transparency to change this background.
 - The week-number icon setting calls the app MethodChannel method `setLauncherIcon` so Android enables exactly one launcher alias immediately. Keep alias names aligned with `icon_<week number>` and reset to `.DEFAULT` when disabled.

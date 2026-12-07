@@ -1,0 +1,3 @@
+- fix: keep day cell margins normal with Large margins
+- feat: add Margins, 2-line event name and Show note icon settings
+- feat: number weeks by the system locale in app, widgets and icon

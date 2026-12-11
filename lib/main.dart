@@ -92,6 +92,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   final _calendarSyncGateway = const _CalendarSyncGateway();
   final _settingsGateway = const _SettingsGateway();
   late Set<String> _enabledCalendarIds;
+  var _categoryOrder = const <String>[];
 
   bool get _isCurrentWeek => _isSameDay(_displayedWeekStart, _currentWeekStart);
 
@@ -345,6 +346,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           item: item,
           readOnly: !_isCalendarWritable(item.calendarId),
           categories: _calendarCategories(),
+          onCategoryOrderChanged: _setCategoryOrder,
           defaultAlertOption: _defaultAlertOption,
         );
       },
@@ -461,6 +463,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         return _EventDetailsBottomSheet(
           day: day,
           categories: _calendarCategories(),
+          onCategoryOrderChanged: _setCategoryOrder,
           defaultAlertOption: _defaultAlertOption,
         );
       },
@@ -774,6 +777,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _showBirthdays = settings.showBirthdays;
         _showTasks = settings.showTasks;
         _defaultAlertOption = settings.defaultAlertOption;
+        _categoryOrder = settings.categoryOrder;
         _themePreferenceNotifier.value = settings.themePreference;
 
         if (settings.hasEnabledCalendarIds) {
@@ -961,6 +965,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           defaultAlertOption: _defaultAlertOption,
           hasEnabledCalendarIds: true,
           enabledCalendarIds: Set<String>.of(_enabledCalendarIds),
+          categoryOrder: _categoryOrder,
         ),
       );
     } on MissingPluginException {
@@ -1820,8 +1825,10 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     };
   }
 
+  /// Writable, enabled calendars in the user's saved order. Calendars not in
+  /// the saved order keep their provider order after the ordered ones.
   List<_AvailableCalendar> _calendarCategories() {
-    return [
+    final categories = [
       for (final account in _calendarAccountsForSettings)
         for (final calendar in account.calendars)
           if (calendar.writable &&
@@ -1829,6 +1836,30 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
                   _enabledCalendarIds.contains(calendar.id)))
             calendar,
     ];
+    int rank(_AvailableCalendar calendar) {
+      final index = _categoryOrder.indexOf(calendar.id);
+      return index < 0 ? _categoryOrder.length : index;
+    }
+
+    // List.sort is not stable, so break ties by the original position.
+    final position = {
+      for (final (i, calendar) in categories.indexed) calendar.id: i,
+    };
+    categories.sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : position[a.id]!.compareTo(position[b.id]!);
+    });
+    return categories;
+  }
+
+  /// Saves a new order for the shown calendars. Calendars that are not shown
+  /// (hidden or read-only) keep their place after them.
+  void _setCategoryOrder(List<String> orderedIds) {
+    _categoryOrder = [
+      ...orderedIds,
+      ..._categoryOrder.where((id) => !orderedIds.contains(id)),
+    ];
+    _saveSettings();
   }
 
   bool _isCalendarWritable(String? calendarId) {
@@ -2368,6 +2399,10 @@ class _SettingsGateway {
         if (enabledCalendarRows is List)
           for (final id in enabledCalendarRows) id.toString(),
       },
+      categoryOrder: [
+        if (row['categoryOrder'] case final List<dynamic> order)
+          for (final id in order) id.toString(),
+      ],
     );
   }
 
@@ -2405,6 +2440,7 @@ class _SettingsGateway {
       'showTasks': settings.showTasks,
       'defaultAlertOption': settings.defaultAlertOption.name,
       'enabledCalendarIds': settings.enabledCalendarIds.toList(),
+      'categoryOrder': settings.categoryOrder,
     });
   }
 
@@ -2452,6 +2488,7 @@ class _SavedSettings {
     this.defaultAlertOption = _AlertOption.fifteenMinutesBefore,
     this.hasEnabledCalendarIds = false,
     this.enabledCalendarIds = const {},
+    this.categoryOrder = const [],
   });
 
   final _WeekStartDay weekStartDay;
@@ -2468,4 +2505,7 @@ class _SavedSettings {
   final _AlertOption defaultAlertOption;
   final bool hasEnabledCalendarIds;
   final Set<String> enabledCalendarIds;
+
+  /// Calendar ids in the order chosen in the event sheet's calendar picker.
+  final List<String> categoryOrder;
 }

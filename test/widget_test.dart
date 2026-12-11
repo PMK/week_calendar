@@ -1057,6 +1057,111 @@ void main() {
     expect(find.text('Event saved'), findsOneWidget);
   });
 
+  testWidgets('reorders the event calendar circles and remembers the order', (
+    WidgetTester tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final defaultHandler = _defaultCalendarHandler();
+    var savedOrder = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          calls.add(call);
+          return switch (call.method) {
+            'getCalendars' => <Map<String, Object?>>[
+              for (final (id, color) in [
+                ('a', 0xFF2563EB),
+                ('b', 0xFF16A34A),
+                ('c', 0xFFDC2626),
+              ])
+                {
+                  'id': id,
+                  'accountName': 'me@gmail.com',
+                  'accountType': 'com.google',
+                  'name': 'Calendar $id',
+                  'color': color,
+                  'enabled': true,
+                  'writable': true,
+                },
+            ],
+            'getAppSettings' => <String, Object?>{
+              'hasEnabledCalendarIds': false,
+              'enabledCalendarIds': <String>[],
+              'categoryOrder': savedOrder,
+            },
+            'saveAppSettings' => () {
+              savedOrder = List<String>.from(
+                (call.arguments as Map)['categoryOrder'] as List,
+              );
+              return true;
+            }(),
+            _ => await defaultHandler(call),
+          };
+        });
+
+    Future<void> openNewEvent() async {
+      await tester.tap(find.byKey(const ValueKey('day-cell-empty-space-6')));
+      await tester.pumpAndSettle();
+    }
+
+    double x(String id) =>
+        tester.getCenter(find.byKey(ValueKey('event-category-$id'))).dx;
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await openNewEvent();
+
+    expect(x('a') < x('b') && x('b') < x('c'), isTrue);
+    expect(
+      find.byKey(const ValueKey('event-category-reorder-hint')),
+      findsNothing,
+    );
+
+    // Long-press circle "c", drag it onto "a": the circles shake and c moves
+    // to the front.
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('event-category-c'))),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('event-category-a'))),
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(x('c') < x('a') && x('a') < x('b'), isTrue);
+    expect(
+      find.byKey(const ValueKey('event-category-reorder-hint')),
+      findsOneWidget,
+    );
+    expect(savedOrder, ['c', 'a', 'b']);
+
+    // Tapping a circle selects it and ends the shaking.
+    await tester.tap(find.byKey(const ValueKey('event-category-b')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('event-category-reorder-hint')),
+      findsNothing,
+    );
+
+    // A fresh app start loads the saved order; the first circle is the new
+    // event default.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await openNewEvent();
+    expect(x('c') < x('a') && x('a') < x('b'), isTrue);
+    await tester.enterText(
+      find.byKey(const ValueKey('event-title-field')),
+      'Default calendar',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('done-new-event-button')));
+    await tester.pumpAndSettle();
+    final create = calls.lastWhere((c) => c.method == 'createCalendarEvent');
+    expect((create.arguments as Map)['calendarId'], 'c');
+  });
+
   testWidgets('edits an existing event and updates it in its calendar', (
     WidgetTester tester,
   ) async {

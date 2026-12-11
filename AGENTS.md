@@ -129,6 +129,7 @@
 - Tapping empty space in a non-overflow day cell opens the new-event sheet. `Done` calls `createCalendarEvent`.
 - Events are written to the Android CalendarProvider as a normal app (never `CALLER_IS_SYNCADAPTER`), so rows are marked dirty and the account's sync adapter (DAVx5/Google/...) uploads them to CalDAV. After every create/update/delete, Kotlin `requestUploadSync` requests an expedited upload sync for that calendar's account. Nothing is stored only in the app.
 - `getCalendars` returns `writable` (`CALENDAR_ACCESS_LEVEL >= CAL_ACCESS_CONTRIBUTOR`). Only writable calendars appear in the event calendar picker. Events from read-only calendars open as `Event details` with no Done/Copy/Move/Delete.
+- The event form's calendar picker (colored circles) is reorderable: long-press a circle and all circles shake; drag one onto another to move it there; tap a circle to select it and stop shaking. The order is saved as `categoryOrder` (calendar ids, JSON array in the Android settings prefs, so it survives restarts and reboots) and applied by `_calendarCategories()`; calendars not in the saved order follow after the ordered ones. The first circle is the default calendar for new events.
 - Event form required labels use `*` for required fields.
 - `All day event` uses a switch, not a checkbox.
 - The day bottom sheet:

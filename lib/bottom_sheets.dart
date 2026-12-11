@@ -187,6 +187,7 @@ class _EventDetailsBottomSheet extends StatelessWidget {
     this.item,
     this.readOnly = false,
     this.categories = const [],
+    this.onCategoryOrderChanged,
     this.defaultAlertOption = _AlertOption.fifteenMinutesBefore,
   });
 
@@ -194,6 +195,7 @@ class _EventDetailsBottomSheet extends StatelessWidget {
   final _CalendarItem? item;
   final bool readOnly;
   final List<_AvailableCalendar> categories;
+  final ValueChanged<List<String>>? onCategoryOrderChanged;
   final _AlertOption defaultAlertOption;
 
   @override
@@ -202,6 +204,7 @@ class _EventDetailsBottomSheet extends StatelessWidget {
     return _CreateEventBottomSheet(
       day: day,
       categories: categories,
+      onCategoryOrderChanged: onCategoryOrderChanged,
       defaultAlertOption: defaultAlertOption,
       item: event,
       readOnly: readOnly,
@@ -214,12 +217,16 @@ class _CreateEventBottomSheet extends StatefulWidget {
     required this.day,
     required this.categories,
     required this.defaultAlertOption,
+    this.onCategoryOrderChanged,
     this.item,
     this.readOnly = false,
   });
 
   final DateTime day;
   final List<_AvailableCalendar> categories;
+
+  /// Called with the calendar ids in their new order after a drag reorder.
+  final ValueChanged<List<String>>? onCategoryOrderChanged;
   final _AlertOption defaultAlertOption;
   final _CalendarItem? item;
 
@@ -257,12 +264,14 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
   var _endRepeat = false;
   DateTime? _repeatEndDate;
   String? _selectedCategoryId;
+  late List<_AvailableCalendar> _categories;
   OverlayEntry? _categoryTooltipEntry;
   Timer? _categoryTooltipTimer;
 
   @override
   void initState() {
     super.initState();
+    _categories = List.of(widget.categories);
     final item = widget.item;
     if (item == null) {
       final roundedStart = _roundedFutureFiveMinute(DateTime.now());
@@ -438,9 +447,10 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
                                       border: OutlineInputBorder(),
                                     ),
                                     child: _CategoryPicker(
-                                      categories: widget.categories,
+                                      categories: _categories,
                                       selectedCategoryId: _selectedCategoryId,
                                       onSelected: _selectCategory,
+                                      onReordered: _reorderCategories,
                                     ),
                                   ),
                             const SizedBox(height: 16),
@@ -1068,6 +1078,11 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
     });
   }
 
+  void _reorderCategories(List<_AvailableCalendar> ordered) {
+    setState(() => _categories = ordered);
+    widget.onCategoryOrderChanged?.call([for (final c in ordered) c.id]);
+  }
+
   void _selectCategory(_AvailableCalendar category, Rect anchorRect) {
     setState(() {
       _selectedCategoryId = category.id;
@@ -1308,52 +1323,163 @@ class _PickerField extends StatelessWidget {
   }
 }
 
-class _CategoryPicker extends StatelessWidget {
+/// Calendar color circles. Long-press one to make them all shake and drag
+/// a circle onto another to reorder; tap a circle to select it and finish.
+class _CategoryPicker extends StatefulWidget {
   const _CategoryPicker({
     required this.categories,
     required this.selectedCategoryId,
     required this.onSelected,
+    required this.onReordered,
   });
 
   final List<_AvailableCalendar> categories;
   final String? selectedCategoryId;
   final void Function(_AvailableCalendar category, Rect anchorRect) onSelected;
+  final ValueChanged<List<_AvailableCalendar>> onReordered;
+
+  @override
+  State<_CategoryPicker> createState() => _CategoryPickerState();
+}
+
+class _CategoryPickerState extends State<_CategoryPicker>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shake = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+  );
+  var _editing = false;
+
+  @override
+  void dispose() {
+    _shake.dispose();
+    super.dispose();
+  }
+
+  void _setEditing(bool editing) {
+    if (_editing == editing) {
+      return;
+    }
+    setState(() => _editing = editing);
+    if (editing) {
+      _shake.repeat(reverse: true);
+    } else {
+      _shake
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  void _move(_AvailableCalendar dragged, _AvailableCalendar target) {
+    if (dragged.id == target.id) {
+      return;
+    }
+    final ordered = List.of(widget.categories);
+    final from = ordered.indexWhere((c) => c.id == dragged.id);
+    final to = ordered.indexWhere((c) => c.id == target.id);
+    if (from < 0 || to < 0) {
+      return;
+    }
+    ordered.insert(to, ordered.removeAt(from));
+    widget.onReordered(ordered);
+  }
+
+  Widget _circle(BuildContext context, _AvailableCalendar category) {
+    final selected = category.id == widget.selectedCategoryId;
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: category.color,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? colors.primary : colors.outlineVariant,
+          width: selected ? 3 : 1,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final category in categories)
-          Builder(
-            builder: (context) {
-              final selected = category.id == selectedCategoryId;
-
-              return InkResponse(
-                key: ValueKey('event-category-${category.id}'),
-                radius: 22,
-                onTap: () {
-                  final box = context.findRenderObject() as RenderBox;
-                  final topLeft = box.localToGlobal(Offset.zero);
-                  onSelected(category, topLeft & box.size);
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final (index, category) in widget.categories.indexed)
+              Builder(
+                builder: (context) {
+                  return DragTarget<_AvailableCalendar>(
+                    onWillAcceptWithDetails: (details) =>
+                        details.data.id != category.id,
+                    onAcceptWithDetails: (details) =>
+                        _move(details.data, category),
+                    builder: (context, candidates, _) {
+                      final hovered = candidates.isNotEmpty;
+                      return LongPressDraggable<_AvailableCalendar>(
+                        key: ValueKey('event-category-${category.id}'),
+                        data: category,
+                        delay: _editing
+                            ? const Duration(milliseconds: 120)
+                            : const Duration(milliseconds: 500),
+                        onDragStarted: () => _setEditing(true),
+                        feedback: Material(
+                          type: MaterialType.transparency,
+                          child: Transform.scale(
+                            scale: 1.25,
+                            child: _circle(context, category),
+                          ),
+                        ),
+                        childWhenDragging: Opacity(
+                          opacity: 0.3,
+                          child: _circle(context, category),
+                        ),
+                        child: InkResponse(
+                          radius: 22,
+                          onTap: () {
+                            final box = context.findRenderObject() as RenderBox;
+                            final topLeft = box.localToGlobal(Offset.zero);
+                            _setEditing(false);
+                            widget.onSelected(category, topLeft & box.size);
+                          },
+                          child: AnimatedBuilder(
+                            animation: _shake,
+                            builder: (context, child) {
+                              // Neighbours shake out of phase, like iOS icons.
+                              final phase = index.isEven
+                                  ? _shake.value
+                                  : 1 - _shake.value;
+                              return Transform.rotate(
+                                angle: _editing ? (phase - 0.5) * 0.18 : 0,
+                                child: child,
+                              );
+                            },
+                            child: AnimatedScale(
+                              scale: hovered ? 1.25 : 1,
+                              duration: const Duration(milliseconds: 100),
+                              child: _circle(context, category),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
                 },
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: category.color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: selected
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.outlineVariant,
-                      width: selected ? 3 : 1,
-                    ),
-                  ),
-                ),
-              );
-            },
+              ),
+          ],
+        ),
+        if (_editing)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Drag to reorder. Tap a calendar to finish.',
+              key: const ValueKey('event-category-reorder-hint'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
       ],
     );

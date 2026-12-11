@@ -160,7 +160,19 @@ class MainActivity : FlutterActivity() {
             "defaultAlertOption" to preferences.getString("defaultAlertOption", null),
             "hasEnabledCalendarIds" to hasEnabledCalendarIds,
             "enabledCalendarIds" to preferences.getStringSet("enabledCalendarIds", emptySet())!!.toList(),
+            "categoryOrder" to readCategoryOrder(preferences),
         )
+    }
+
+    /** The calendar picker order is stored as a JSON array: string sets are unordered. */
+    private fun readCategoryOrder(preferences: android.content.SharedPreferences): List<String> {
+        val json = preferences.getString("categoryOrder", null) ?: return emptyList()
+        return try {
+            val array = org.json.JSONArray(json)
+            (0 until array.length()).map { array.getString(it) }
+        } catch (_: org.json.JSONException) {
+            emptyList()
+        }
     }
 
     private fun saveAppSettings(arguments: Map<*, *>?, result: MethodChannel.Result) {
@@ -173,6 +185,10 @@ class MainActivity : FlutterActivity() {
             ?.mapNotNull { it?.toString() }
             ?.toSet()
             ?: emptySet()
+
+        val categoryOrder = (arguments["categoryOrder"] as? List<*>)
+            ?.mapNotNull { it?.toString() }
+            ?: emptyList()
 
         getSharedPreferences(LauncherIconManager.settingsName, MODE_PRIVATE)
             .edit()
@@ -189,6 +205,7 @@ class MainActivity : FlutterActivity() {
             .putBoolean("showTasks", arguments["showTasks"] == true)
             .putString("defaultAlertOption", arguments["defaultAlertOption"]?.toString())
             .putStringSet("enabledCalendarIds", enabledCalendarIds)
+            .putString("categoryOrder", org.json.JSONArray(categoryOrder).toString())
             .apply()
 
         LauncherIconManager.configureSchedule(this)

@@ -1,0 +1,4 @@
+- build: allow unsigned release builds without keystore.properties (like F-droid)
+- fix: capitalize the first letter of event title, location and notes
+- fix: capitalize the first letter of event titles
+- fix: top-align the time with 2-line event names

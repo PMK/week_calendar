@@ -84,15 +84,12 @@ case "$bump" in
     ;;
 esac
 
-latest_changelog_number="$(
-  find "$changelog_directory" -maxdepth 1 -type f -name '*.txt' -print |
-    sed -E 's#^.*/([0-9]+)\.txt$#\1#' |
-    sort -n |
-    tail -1
-)"
-[[ -n "$latest_changelog_number" ]] ||
-  fail "No numeric changelog files found in $changelog_directory."
-next_changelog_number=$((10#$latest_changelog_number + 1))
+# Per-ABI copies (see below) share this directory, so the highest file number
+# is not the base build number. The pubspec build number is.
+latest_changelog_number="$current_build"
+[[ -f "$changelog_directory/$latest_changelog_number.txt" ]] ||
+  fail "Missing changelog $changelog_directory/$latest_changelog_number.txt for the current build."
+next_changelog_number=$((latest_changelog_number + 1))
 next_build="$next_changelog_number"
 ((next_build > current_build)) ||
   fail "Next changelog number must exceed current Android versionCode $current_build."
@@ -174,6 +171,11 @@ printf '%s\n' "$changelog_entries" |
 mv "$pubspec_temporary_file" "$version_file"
 mv "$app_temporary_file" "$app_version_file"
 mv "$changelog_temporary_file" "$changelog_file"
+# F-Droid looks up changelogs by the split-per-abi versionCode:
+# armeabi-v7a +1000, arm64-v8a +2000, x86_64 +4000.
+for abi_offset in 1000 2000 4000; do
+  cp "$changelog_file" "$changelog_directory/$((next_build + abi_offset)).txt"
+done
 trap - EXIT
 
 commit_files=("$version_file" "$app_version_file" "$changelog_directory")

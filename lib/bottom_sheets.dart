@@ -388,6 +388,7 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
                             TextFormField(
                               key: const ValueKey('event-title-field'),
                               controller: _titleController,
+                              textCapitalization: TextCapitalization.sentences,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
                                 labelText: 'Title *',

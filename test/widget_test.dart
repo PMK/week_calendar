@@ -983,6 +983,17 @@ void main() {
           .onPressed,
       isNull,
     );
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const ValueKey('event-title-field')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .textCapitalization,
+      TextCapitalization.sentences,
+    );
 
     await tester.enterText(
       find.byKey(const ValueKey('event-title-field')),

@@ -57,7 +57,10 @@ android {
         }
 
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Unsigned when keystore.properties is absent (F-Droid and source builds).
+            if (rootProject.file("keystore.properties").exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false

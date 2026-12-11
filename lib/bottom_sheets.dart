@@ -447,6 +447,7 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
                             TextFormField(
                               key: const ValueKey('event-location-field'),
                               controller: _locationController,
+                              textCapitalization: TextCapitalization.sentences,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
                                 labelText: 'Location',
@@ -509,6 +510,7 @@ class _CreateEventBottomSheetState extends State<_CreateEventBottomSheet> {
                             TextFormField(
                               key: const ValueKey('event-notes-field'),
                               controller: _notesController,
+                              textCapitalization: TextCapitalization.sentences,
                               minLines: 4,
                               maxLines: 8,
                               decoration: const InputDecoration(

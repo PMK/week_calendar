@@ -1,0 +1,2 @@
+- feat: reorder calendar circles in the event form by long-press and drag
+- build: write per-ABI changelog copies for F-Droid

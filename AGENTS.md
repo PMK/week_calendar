@@ -147,6 +147,7 @@
 
 ## Key Implementation Notes
 
+- `WeekCalendarPage` keeps `_today` and `_currentWeekStart` fresh: a timer fires just after local midnight and `didChangeAppLifecycleState(resumed)` also calls `_refreshToday`, so a long-open app moves the today highlight on. When the week changes, the current week anchor moves and the view stays on the current week (or on the same shown week if the user had paged away).
 - `WeekCalendarPage` owns current week state, selected week-start setting, calendar provider state, search state, and bottom-sheet launchers.
 - `_startOfWeekFor` supports both Monday and Sunday week starts.
 - `_orderedWeekdays` is the source of truth for visible day order and search order.

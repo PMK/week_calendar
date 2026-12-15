@@ -50,7 +50,8 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   static const _currentWeekPage = 10000;
   static const _appVersion = '1.3.2';
 
-  late final DateTime _today;
+  late DateTime _today;
+  Timer? _midnightTimer;
   late final PageController _weekPageController;
   late DateTime _currentWeekStart;
   late DateTime _displayedWeekStart;
@@ -120,6 +121,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     _displayedWeekStart = _currentWeekStart;
     _weekPageController = PageController(initialPage: _currentWeekPage);
     _searchController.addListener(_handleSearchChanged);
+    _scheduleMidnightRefresh();
     _enabledCalendarIds = {};
     _loadSettingsAndDisplayedWeekEvents();
     unawaited(_loadWeekRules());
@@ -138,6 +140,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _launcherIconWeekRefreshTimer?.cancel();
+    _midnightTimer?.cancel();
     _searchController
       ..removeListener(_handleSearchChanged)
       ..dispose();
@@ -146,9 +149,51 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     super.dispose();
   }
 
+  /// Fires just after local midnight so a long-open app moves the "today"
+  /// highlight, the Today button and the current week on to the new day.
+  void _scheduleMidnightRefresh() {
+    _midnightTimer?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    _midnightTimer = Timer(
+      nextMidnight.difference(now) + const Duration(seconds: 1),
+      _refreshToday,
+    );
+  }
+
+  void _refreshToday() {
+    _scheduleMidnightRefresh();
+    final now = DateTime.now();
+    if (!mounted || _isSameDay(now, _today)) {
+      return;
+    }
+
+    final newWeekStart = _startOfWeekFor(now, _weekStartDay);
+    if (_isSameDay(newWeekStart, _currentWeekStart)) {
+      setState(() => _today = now);
+      return;
+    }
+
+    // The week anchor moves: keep showing the same week, or follow the
+    // current week when it was the one on screen.
+    final followCurrentWeek = _isCurrentWeek;
+    final shownWeekStart = _displayedWeekStart;
+    setState(() {
+      _today = now;
+      _currentWeekStart = newWeekStart;
+      _displayedWeekStart = followCurrentWeek ? newWeekStart : shownWeekStart;
+    });
+    if (_weekPageController.hasClients) {
+      _weekPageController.jumpToPage(_pageForWeekStart(_displayedWeekStart));
+    }
+    unawaited(_syncLauncherIconWithCurrentWeek());
+    _loadDisplayedWeekEvents();
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _refreshToday();
       unawaited(_loadWeekRules());
       unawaited(_syncLauncherIconWithCurrentWeek());
     }

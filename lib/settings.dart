@@ -42,7 +42,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final Set<String> enabledCalendarIds;
   final _WeekStartDay weekStartDay;
   final _WeekLayout weekLayout;
-  final _CalendarSystem calendarSystem;
+  final CalendarSystem calendarSystem;
   final _ThemePreference themePreference;
   final _TextSize textSize;
   final _Margins margins;
@@ -60,7 +60,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final ValueChanged<Set<String>> onCalendarEnabledIdsChanged;
   final ValueChanged<_WeekStartDay> onWeekStartDayChanged;
   final ValueChanged<_WeekLayout> onWeekLayoutChanged;
-  final ValueChanged<_CalendarSystem> onCalendarSystemChanged;
+  final ValueChanged<CalendarSystem> onCalendarSystemChanged;
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
   final ValueChanged<_TextSize> onTextSizeChanged;
   final ValueChanged<_Margins> onMarginsChanged;
@@ -83,7 +83,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late Set<String> _enabledCalendarIds;
   late _WeekStartDay _weekStartDay;
   late _WeekLayout _weekLayout;
-  late _CalendarSystem _calendarSystem;
+  late CalendarSystem _calendarSystem;
   late _ThemePreference _themePreference;
   late _TextSize _textSize;
   late _Margins _margins;
@@ -434,7 +434,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                     Icons.calendar_month_outlined,
                                   ),
                                   title: const Text('Calendar type'),
-                                  trailing: DropdownButton<_CalendarSystem>(
+                                  trailing: DropdownButton<CalendarSystem>(
                                     key: const ValueKey(
                                       'settings-calendar-type-dropdown',
                                     ),
@@ -442,7 +442,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                     underline: const SizedBox.shrink(),
                                     items: [
                                       for (final system
-                                          in _CalendarSystem.values)
+                                          in CalendarSystem.values)
                                         DropdownMenuItem(
                                           value: system,
                                           child: Text(system.label),

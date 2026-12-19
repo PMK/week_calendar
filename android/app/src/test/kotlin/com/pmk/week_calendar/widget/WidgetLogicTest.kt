@@ -4,6 +4,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
@@ -320,5 +321,67 @@ class WidgetLogicTest {
         assertEquals("Dec", WidgetLogic.shortMonthLabel(saturday, tz, Locale.US, fixed))
         assertEquals("Year Day", WidgetLogic.shortMonthLabel(at(2026, 12, 31, 9), tz, Locale.US, fixed))
         assertEquals("Today · Sat 17", WidgetLogic.dayHeaderLabel(at(2026, 12, 19), saturday, tz, fixed))
+    }
+
+    @Test
+    fun otherCalendarLabels() {
+        // Same table as the app's test/calendar_systems_test.dart (ICU references,
+        // Bangladesh's 2019 Bangla anchors and published 2026 Panchanga dates).
+        val cases = listOf(
+            Triple(CalendarSystem.GREGORIAN, "2026-12-19", "Dec 19" to "December 19, 2026"),
+            Triple(CalendarSystem.FIXED_13, "2026-12-19", "Dec 17" to "December 17, 2026"),
+            Triple(CalendarSystem.FIXED_13, "2028-06-17", "Leap Day" to "Leap Day, 2028"),
+            Triple(CalendarSystem.CHINESE, "2026-12-19", "M11 11" to "Month 11 Day 11, Bing-wu (Horse)"),
+            Triple(CalendarSystem.CHINESE, "2026-02-17", "M1 1" to "Month 1 Day 1, Bing-wu (Horse)"),
+            Triple(CalendarSystem.CHINESE, "2023-03-22", "LM2 1" to "Leap Month 2 Day 1, Gui-mao (Rabbit)"),
+            Triple(CalendarSystem.HEBREW, "2026-12-19", "Tev 9" to "Tevet 9, 5787"),
+            Triple(CalendarSystem.HEBREW, "2026-09-12", "Tis 1" to "Tishrei 1, 5787"),
+            Triple(CalendarSystem.HEBREW, "2024-03-11", "Ad2 1" to "Adar II 1, 5784"),
+            Triple(CalendarSystem.ISLAMIC, "2026-12-19", "Raj 9" to "Rajab 9, 1448 AH"),
+            Triple(CalendarSystem.ISLAMIC, "2026-02-18", "Ram 1" to "Ramadan 1, 1447 AH"),
+            Triple(CalendarSystem.SOLAR_HIJRI, "2026-12-19", "Aza 28" to "Azar 28, 1405 AP"),
+            Triple(CalendarSystem.SOLAR_HIJRI, "2026-03-21", "Far 1" to "Farvardin 1, 1405 AP"),
+            Triple(CalendarSystem.SOLAR_HIJRI, "2026-03-20", "Esf 29" to "Esfand 29, 1404 AP"),
+            Triple(CalendarSystem.SAKA, "2026-12-19", "Agr 28" to "Agrahayana 28, 1948 SE"),
+            Triple(CalendarSystem.SAKA, "2024-03-21", "Cha 1" to "Chaitra 1, 1946 SE"),
+            Triple(CalendarSystem.BUDDHIST, "2026-12-19", "Dec 19" to "December 19, 2569 BE"),
+            Triple(CalendarSystem.JAPANESE, "2026-12-19", "Dec 19" to "December 19, Reiwa 8"),
+            Triple(CalendarSystem.JAPANESE, "2019-04-30", "Apr 30" to "April 30, Heisei 31"),
+            Triple(CalendarSystem.JAPANESE, "2019-05-01", "May 1" to "May 1, Reiwa 1"),
+            Triple(CalendarSystem.BANGLA, "2026-12-16", "Pou 1" to "Poush 1, 1433 BS"),
+            Triple(CalendarSystem.BANGLA, "2026-04-14", "Boi 1" to "Boishakh 1, 1433 BS"),
+            Triple(CalendarSystem.BANGLA, "2028-02-21", "Fal 8" to "Falgun 8, 1434 BS"),
+            Triple(CalendarSystem.GEEZ, "2026-12-19", "Tah 10" to "Tahsas 10, 2019 EC"),
+            Triple(CalendarSystem.GEEZ, "2023-09-12", "Mes 1" to "Meskerem 1, 2016 EC"),
+            Triple(CalendarSystem.PANCHANGA, "2026-12-19", "Mrg S10" to "Margashirsha Shukla 10, VS 2083"),
+            Triple(CalendarSystem.PANCHANGA, "2026-03-03", "Pha S15" to "Phalguna Shukla 15, VS 2082"),
+            Triple(CalendarSystem.PANCHANGA, "2026-05-17", "A.Jye S1" to "Adhika Jyeshtha Shukla 1, VS 2083"),
+            Triple(CalendarSystem.PANCHANGA, "2026-06-16", "Jye S2" to "Jyeshtha Shukla 2, VS 2083"),
+        )
+        for ((system, day, labels) in cases) {
+            val (year, month, date) = day.split("-").map { it.toInt() }
+            assertEquals(labels.first, CalendarSystems.shortLabel(year, month, date, system), "$system $day")
+            assertEquals(labels.second, CalendarSystems.longLabel(year, month, date, system), "$system $day")
+        }
+    }
+
+    @Test
+    fun lunarMonthWidgets() {
+        val saturday = at(2026, 12, 19, 10)
+        // Tevet 5787 starts on Fri Dec 11: the Monday row starts Dec 7.
+        val hebrew = WidgetLogic.monthGrid(saturday, tz, startsOnSunday = false, system = CalendarSystem.HEBREW)
+        assertEquals(20261207, hebrew.first().first())
+        assertEquals(WidgetLogic.monthKey(20261211, CalendarSystem.HEBREW), WidgetLogic.monthKey(20261219, CalendarSystem.HEBREW))
+        assertEquals("Tevet 5787", WidgetLogic.monthTitle(saturday, tz, CalendarSystem.HEBREW))
+        // Chinese month 11 starts on Wed Dec 9.
+        val chinese = WidgetLogic.monthGrid(saturday, tz, startsOnSunday = true, system = CalendarSystem.CHINESE)
+        assertEquals(20261206, chinese.first().first())
+        assertEquals("M11", WidgetLogic.shortMonthLabel(saturday, tz, Locale.US, CalendarSystem.CHINESE))
+        // A leap month and the regular month with the same number differ.
+        assertNotEquals(WidgetLogic.monthKey(20230322, CalendarSystem.CHINESE), WidgetLogic.monthKey(20230321, CalendarSystem.CHINESE))
+        assertEquals("S10", WidgetLogic.dayNumberLabel(20261219, CalendarSystem.PANCHANGA))
+        assertEquals("Today · Sat 9", WidgetLogic.dayHeaderLabel(at(2026, 12, 19), saturday, tz, CalendarSystem.ISLAMIC))
+        assertEquals("Dec", WidgetLogic.shortMonthLabel(saturday, tz, Locale.US, CalendarSystem.BUDDHIST))
+        assertEquals("December Reiwa 8", WidgetLogic.monthTitle(saturday, tz, CalendarSystem.JAPANESE))
     }
 }

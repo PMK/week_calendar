@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:week_calendar/calendar_systems.dart';
 import 'package:week_calendar/main.dart';
 
 void main() {
@@ -1611,6 +1612,8 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
 
@@ -1800,6 +1803,8 @@ void main() {
       matching: find.byType(Scrollable),
     );
     await tester.scrollUntilVisible(toggle, 100, scrollable: settingsList);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
 
@@ -1825,6 +1830,8 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(toggle, 100, scrollable: settingsList);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(_lastSavedSettings(calls)['showBirthdays'], isFalse);
@@ -1898,6 +1905,8 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
@@ -2936,6 +2945,28 @@ void main() {
     // Week numbers keep the locale rules.
     expect(find.textContaining('Week '), findsWidgets);
     expect(savedSettings.last['calendarSystem'], 'fixed13');
+
+    // The week picker pages through 13-month fixed months (conversions are
+    // unit tested in calendar_systems_test.dart).
+    await tester.tap(find.byKey(const ValueKey('week-title-button')));
+    await tester.pumpAndSettle();
+    final monthStart = monthStartOf(now, CalendarSystem.fixed13);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('week-picker-month-title')))
+          .data,
+      monthTitle(now, CalendarSystem.fixed13),
+    );
+    Finder pickerDay(DateTime day, String label) => find.descendant(
+      of: find.byKey(ValueKey('week-picker-day-${_dateKey(day)}')),
+      matching: find.text(label),
+    );
+    expect(pickerDay(monthStart, '1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('week-picker-next-month')));
+    await tester.pumpAndSettle();
+    final nextMonth = addMonths(monthStart, 1, CalendarSystem.fixed13);
+    expect(nextMonth.difference(monthStart).inDays, inInclusiveRange(28, 29));
+    expect(pickerDay(nextMonth, '1'), findsOneWidget);
   });
 
   testWidgets('margins, 2-line event names and note icon settings', (

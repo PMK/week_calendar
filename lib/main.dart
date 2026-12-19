@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'calendar_systems.dart';
+
 part 'settings.dart';
 part 'bottom_sheets.dart';
 part 'week_grid.dart';
@@ -2440,9 +2442,9 @@ class _SettingsGateway {
         (margins) => margins.name == row['margins']?.toString(),
         orElse: () => _Margins.normal,
       ),
-      calendarSystem: _CalendarSystem.values.firstWhere(
+      calendarSystem: CalendarSystem.values.firstWhere(
         (system) => system.name == row['calendarSystem']?.toString(),
-        orElse: () => _CalendarSystem.gregorian,
+        orElse: () => CalendarSystem.gregorian,
       ),
       twoLineEventNames: row['twoLineEventNames'] == true,
       showNoteIcon: row['showNoteIcon'] == true,
@@ -2539,7 +2541,7 @@ class _SavedSettings {
     this.textSize = _TextSize.normal,
     this.weekLayout = _WeekLayout.columns,
     this.margins = _Margins.normal,
-    this.calendarSystem = _CalendarSystem.gregorian,
+    this.calendarSystem = CalendarSystem.gregorian,
     this.twoLineEventNames = false,
     this.showNoteIcon = false,
     this.showWeekNumberInIcon = false,
@@ -2557,7 +2559,7 @@ class _SavedSettings {
   final _TextSize textSize;
   final _WeekLayout weekLayout;
   final _Margins margins;
-  final _CalendarSystem calendarSystem;
+  final CalendarSystem calendarSystem;
   final bool twoLineEventNames;
   final bool showNoteIcon;
   final bool showWeekNumberInIcon;

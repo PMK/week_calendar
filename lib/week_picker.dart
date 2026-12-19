@@ -23,12 +23,16 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
   late final PageController _monthPageController;
   late final DateTime _baseMonth;
   late DateTime _visibleMonth;
+
+  /// First day of each page's month in Settings > Calendar type, by page.
+  final _monthStarts = <int, DateTime>{};
   late DateTime _selectedWeekStart;
 
   @override
   void initState() {
     super.initState();
-    _baseMonth = DateTime(widget.initialMonth.year, widget.initialMonth.month);
+    _baseMonth = monthStartOf(widget.initialMonth, _calendarSystem);
+    _monthStarts[_initialPage] = _baseMonth;
     _visibleMonth = _baseMonth;
     _selectedWeekStart = _startOfWeekFor(
       widget.selectedWeekStart,
@@ -68,7 +72,7 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
                 ),
                 Expanded(
                   child: Text(
-                    '${_fullMonthName(_visibleMonth)} ${_visibleMonth.year}',
+                    monthTitle(_visibleMonth, _calendarSystem),
                     key: const ValueKey('week-picker-month-title'),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -99,12 +103,12 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
                 scrollDirection: Axis.vertical,
                 onPageChanged: (page) {
                   setState(() {
-                    _visibleMonth = _addMonths(_baseMonth, page - _initialPage);
+                    _visibleMonth = _monthAt(page);
                   });
                 },
                 itemBuilder: (context, page) {
                   return _MonthWeekPickerView(
-                    month: _addMonths(_baseMonth, page - _initialPage),
+                    month: _monthAt(page),
                     today: widget.today,
                     selectedWeekStart: _selectedWeekStart,
                     weekStartDay: widget.weekStartDay,
@@ -138,8 +142,14 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
     );
   }
 
-  DateTime _addMonths(DateTime month, int offset) {
-    return DateTime(month.year, month.month + offset);
+  /// Steps from the nearest cached page, so swiping stays one month of work.
+  DateTime _monthAt(int page) {
+    final cached = _monthStarts[page];
+    if (cached != null) return cached;
+    final step = page > _initialPage ? 1 : -1;
+    final month = addMonths(_monthAt(page - step), step, _calendarSystem);
+    _monthStarts[page] = month;
+    return month;
   }
 }
 
@@ -205,8 +215,7 @@ class _MonthWeekPickerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final firstMonthDay = DateTime(month.year, month.month);
-    final firstVisibleDay = _startOfWeekFor(firstMonthDay, weekStartDay);
+    final firstVisibleDay = _startOfWeekFor(month, weekStartDay);
     final colorScheme = Theme.of(context).colorScheme;
 
     return Column(
@@ -320,7 +329,8 @@ class _WeekPickerDay extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isToday = _isSameDay(day, today);
     final isInVisibleMonth =
-        day.year == visibleMonth.year && day.month == visibleMonth.month;
+        monthKeyOf(day, _calendarSystem) ==
+        monthKeyOf(visibleMonth, _calendarSystem);
 
     return Center(
       child: Container(
@@ -332,15 +342,20 @@ class _WeekPickerDay extends StatelessWidget {
           color: isToday ? colorScheme.primaryContainer : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Text(
-          '${day.day}',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: isToday
-                ? colorScheme.onPrimaryContainer
-                : isInVisibleMonth
-                ? colorScheme.onSurface
-                : colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
-            fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+        // Panchanga tithis ("K15") must fit the 34 px cell at large text sizes.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            dayNumberLabel(day, _calendarSystem),
+            maxLines: 1,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: isToday
+                  ? colorScheme.onPrimaryContainer
+                  : isInVisibleMonth
+                  ? colorScheme.onSurface
+                  : colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+              fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
         ),
       ),

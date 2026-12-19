@@ -89,6 +89,8 @@ class _DayEventsBottomSheetState extends State<_DayEventsBottomSheet> {
                       child: Text(
                         _fullDateLabel(widget.day),
                         key: const ValueKey('day-events-title'),
+                        // Two lines for long calendar types (Panchanga, Chinese).
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,

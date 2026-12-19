@@ -3,7 +3,6 @@ package com.pmk.week_calendar.widget
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 
@@ -28,26 +27,6 @@ enum class CalendarMode(val label: String) {
     AGENDA("Agenda"),
     TWO_DAYS("Today and tomorrow"),
 }
-
-/**
- * How widgets label dates. Keys match the app's Dart `_CalendarSystem` names.
- * Every system labels the same Gregorian dates; week numbers stay locale based.
- */
-enum class CalendarSystem(val key: String, val label: String) {
-    GREGORIAN("gregorian", "Gregorian"),
-    FIXED_13("fixed13", "13-month fixed"),
-    ;
-
-    companion object {
-        fun fromKey(key: String?): CalendarSystem? = entries.firstOrNull { it.key == key }
-    }
-}
-
-/**
- * A day in a [CalendarSystem]: month 1..12, or 1..13 for the 13-month fixed
- * calendar, where day 29 of month 6 is Leap Day and day 29 of month 13 is Year Day.
- */
-data class SystemDate(val year: Int, val month: Int, val day: Int)
 
 /** One agenda line: a day header (event == null) or an item. */
 data class AgendaLine(val text: String, val event: WidgetEvent?)
@@ -95,56 +74,35 @@ object WidgetLogic {
     fun dots(items: List<WidgetEvent>, max: Int = 3): Pair<List<Int>, Int> =
         items.take(max).map { it.color } to maxOf(0, items.size - max)
 
-    private val FIXED_MONTHS = arrayOf(
-        "January", "February", "March", "April", "May", "June", "Sol",
-        "July", "August", "September", "October", "November", "December",
-    )
+    /** The `yyyymmdd` day [key] in [system]; see [CalendarSystems]. */
+    fun systemDate(key: Int, system: CalendarSystem): SystemDate =
+        CalendarSystems.dateOf(key / 10000, key / 100 % 100, key % 100, system)
 
-    private fun isLeapYear(year: Int) = GregorianCalendar().isLeapYear(year)
-
-    /**
-     * The `yyyymmdd` day [key] in [system]. 13-month fixed (International Fixed
-     * Calendar): 13 months of 28 days; Leap Day (after June 28 in leap years) and
-     * Year Day (the last day) belong to no month and come back as day 29 of
-     * month 6 and of month 13.
-     */
-    fun systemDate(key: Int, system: CalendarSystem): SystemDate {
-        val year = key / 10000
-        if (system == CalendarSystem.GREGORIAN) return SystemDate(year, key / 100 % 100, key % 100)
-        val dayOfYear = GregorianCalendar(utc).apply {
-            clear()
-            set(year, key / 100 % 100 - 1, key % 100)
-        }.get(Calendar.DAY_OF_YEAR)
-        val leap = isLeapYear(year)
-        if (leap && dayOfYear == 169) return SystemDate(year, 6, 29)
-        val day = if (leap && dayOfYear > 169) dayOfYear - 1 else dayOfYear
-        if (day == 365) return SystemDate(year, 13, 29)
-        return SystemDate(year, (day - 1) / 28 + 1, (day - 1) % 28 + 1)
-    }
-
-    /** Year and month of [key] in [system], for "same month" checks. */
+    /** Year, month and leap flag of [key] in [system], for "same month" checks. */
     fun monthKey(key: Int, system: CalendarSystem): Int =
-        systemDate(key, system).let { it.year * 100 + it.month }
+        systemDate(key, system).let { (it.year * 100 + it.month) * 2 + if (it.leap) 1 else 0 }
 
-    /** Day number of [key]: "19", or "LD" / "YD" for Leap Day and Year Day. */
+    /** Day number of [key]: "19", "LD" / "YD" (13-month fixed) or a tithi "S10" (Panchanga). */
     fun dayNumberLabel(key: Int, system: CalendarSystem): String {
         val date = systemDate(key, system)
         return when {
             system == CalendarSystem.FIXED_13 && date.day == 29 -> if (date.month == 6) "LD" else "YD"
-            else -> "${date.day}"
+            else -> CalendarSystems.dayLabel(date, system, short = true)
         }
     }
 
     /**
-     * Short month for the current date widget: the system language's for Gregorian
-     * (`Dec`), `Sol`-style names or "Leap Day" / "Year Day" for 13-month fixed.
+     * Short month for the current date widget: the system language's for
+     * Gregorian months (`Dec`), else the calendar's short name (`Sol`, `Kis`,
+     * `M11`) or "Leap Day" / "Year Day" for 13-month fixed.
      */
     fun shortMonthLabel(millis: Long, tz: TimeZone, locale: Locale, system: CalendarSystem): String {
-        if (system == CalendarSystem.GREGORIAN) return shortMonthName(millis, tz, locale)
         val date = systemDate(dayKey(millis, tz), system)
-        return when {
-            date.day == 29 -> if (date.month == 6) "Leap Day" else "Year Day"
-            else -> FIXED_MONTHS[date.month - 1].take(3)
+        return when (system) {
+            CalendarSystem.GREGORIAN, CalendarSystem.BUDDHIST, CalendarSystem.JAPANESE ->
+                shortMonthName(millis, tz, locale)
+            else -> CalendarSystems.fixedSpecialDay(date, system)
+                ?: CalendarSystems.monthName(date, system, short = true)
         }
     }
 
@@ -318,7 +276,7 @@ object WidgetLogic {
 
     /**
      * 6x7 day keys for the month of [now] in [system], starting on Monday or Sunday.
-     * A 13-month fixed month has 28 days (29 with Leap Day or Year Day).
+     * Months of other calendars have 5 (Pagume) to 31 days, so 6 weeks always fit.
      */
     fun monthGrid(
         now: Long,
@@ -326,20 +284,13 @@ object WidgetLogic {
         startsOnSunday: Boolean,
         system: CalendarSystem = CalendarSystem.GREGORIAN,
     ): List<List<Int>> {
-        val first = when (system) {
-            CalendarSystem.GREGORIAN -> Calendar.getInstance(tz).apply {
-                timeInMillis = startOfDay(now, tz)
-                set(Calendar.DAY_OF_MONTH, 1)
-            }.timeInMillis
-            CalendarSystem.FIXED_13 -> {
-                val date = systemDate(dayKey(now, tz), system)
-                val leapShift = if (isLeapYear(date.year) && date.month >= 7) 1 else 0
-                GregorianCalendar(tz).apply {
-                    clear()
-                    set(Calendar.YEAR, date.year)
-                    set(Calendar.DAY_OF_YEAR, (date.month - 1) * 28 + 1 + leapShift)
-                }.timeInMillis
-            }
+        // Walk back to the first day of the month in [system]; months are at most 31 days.
+        val month = monthKey(dayKey(now, tz), system)
+        var first = startOfDay(now, tz)
+        for (step in 0 until 40) {
+            val previous = startOfDay(first, tz, -1)
+            if (monthKey(dayKey(previous, tz), system) != month) break
+            first = previous
         }
         val start = weekStart(first, tz, startsOnSunday)
         return (0 until 6).map { week ->
@@ -359,9 +310,10 @@ object WidgetLogic {
     }
 
     fun monthTitle(now: Long, tz: TimeZone, system: CalendarSystem = CalendarSystem.GREGORIAN): String {
-        if (system == CalendarSystem.FIXED_13) {
+        if (system != CalendarSystem.GREGORIAN) {
             val date = systemDate(dayKey(now, tz), system)
-            return "${FIXED_MONTHS[date.month - 1]} ${date.year}"
+            val name = CalendarSystems.monthName(date, system, short = false)
+            return "$name ${CalendarSystems.yearLabel(date, system)}"
         }
         val calendar = Calendar.getInstance(tz).apply { timeInMillis = now }
         val month = arrayOf(

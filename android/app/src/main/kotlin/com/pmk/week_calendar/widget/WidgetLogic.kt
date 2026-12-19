@@ -1,6 +1,8 @@
 package com.pmk.week_calendar.widget
 
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
@@ -71,6 +73,29 @@ object WidgetLogic {
     /** Up to [max] item colors for a day strip, plus how many items are left out. */
     fun dots(items: List<WidgetEvent>, max: Int = 3): Pair<List<Int>, Int> =
         items.take(max).map { it.color } to maxOf(0, items.size - max)
+
+    /** Dots in the current date widget: width minus padding (~20dp) and "+N" (~16dp), 8dp per dot. */
+    fun dateDotsCapacity(widthDp: Int): Int = ((widthDp - 36) / 8).coerceIn(1, 8)
+
+    fun itemCountLabel(count: Int): String = when (count) {
+        0 -> "No items"
+        1 -> "1 item"
+        else -> "$count items"
+    }
+
+    fun dayOfMonth(millis: Long, tz: TimeZone): Int =
+        Calendar.getInstance(tz).apply { timeInMillis = millis }.get(Calendar.DAY_OF_MONTH)
+
+    /** Weekday in the system language, upper case like the other widget labels: `SAT` or `SATURDAY`. */
+    fun weekdayName(millis: Long, tz: TimeZone, locale: Locale, short: Boolean): String =
+        localized(if (short) "EEE" else "EEEE", millis, tz, locale).trimEnd('.').uppercase(locale)
+
+    /** Stand-alone short month in the system language: `Dec`. */
+    fun shortMonthName(millis: Long, tz: TimeZone, locale: Locale): String =
+        localized("LLL", millis, tz, locale).trimEnd('.').replaceFirstChar { it.titlecase(locale) }
+
+    private fun localized(pattern: String, millis: Long, tz: TimeZone, locale: Locale): String =
+        SimpleDateFormat(pattern, locale).apply { timeZone = tz }.format(Date(millis))
 
     /** One-line rows that fit in [heightDp] after [reservedDp]; at least [min]. */
     fun rowsThatFit(heightDp: Int, reservedDp: Int, min: Int = 1): Int =

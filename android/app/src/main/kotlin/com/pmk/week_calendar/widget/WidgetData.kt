@@ -101,6 +101,10 @@ object WidgetPrefs {
     fun showWeekNumber(context: Context, widgetId: Int): Boolean =
         prefs(context).getBoolean("week_number_$widgetId", true)
 
+    /** Current date: today's items as a number instead of color dots. */
+    fun countAsNumber(context: Context, widgetId: Int): Boolean =
+        prefs(context).getBoolean("count_number_$widgetId", false)
+
     fun mode(context: Context, widgetId: Int): CalendarMode =
         CalendarMode.entries.firstOrNull { it.name == prefs(context).getString("mode_$widgetId", null) }
             ?: CalendarMode.MONTH
@@ -111,11 +115,13 @@ object WidgetPrefs {
         calendarIds: Set<String>,
         showWeekNumber: Boolean,
         mode: CalendarMode,
+        countAsNumber: Boolean = false,
     ) {
         prefs(context).edit()
             .putStringSet("calendars_$widgetId", calendarIds)
             .putBoolean("week_number_$widgetId", showWeekNumber)
             .putString("mode_$widgetId", mode.name)
+            .putBoolean("count_number_$widgetId", countAsNumber)
             .apply()
     }
 
@@ -123,7 +129,7 @@ object WidgetPrefs {
         val editor = prefs(context).edit()
         for (id in widgetIds) {
             editor.remove("calendars_$id").remove("mode_$id")
-                .remove("week_number_$id")
+                .remove("week_number_$id").remove("count_number_$id")
         }
         editor.apply()
     }
@@ -135,6 +141,7 @@ object WidgetRefresh {
         UpNextWidgetProvider::class.java,
         WeekWidgetProvider::class.java,
         CalendarModesWidgetProvider::class.java,
+        CurrentDateWidgetProvider::class.java,
     )
 
     private fun updateIntent(context: Context, provider: Class<*>): Intent {

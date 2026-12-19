@@ -12,6 +12,14 @@
         android:minHeight="48dp"
         android:text="Show week number" />
 
+    <Switch
+        android:id="@+id/config_count_as_number"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="Show item count as number"
+        android:visibility="gone" />
+
     <RadioGroup
         android:id="@+id/config_modes"
         android:layout_width="match_parent"

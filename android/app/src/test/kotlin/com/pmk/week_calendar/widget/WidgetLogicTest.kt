@@ -268,4 +268,25 @@ class WidgetLogicTest {
         val soon = listOf(timed("Soon", now + 10_000L))
         assertEquals(now + 60_000L, WidgetLogic.nextRefresh(soon, now, tz))
     }
+
+    @Test
+    fun currentDateLabelsFollowTheLocale() {
+        val saturday = at(2026, 12, 19, 10)
+        assertEquals(19, WidgetLogic.dayOfMonth(saturday, tz))
+        assertEquals("SAT", WidgetLogic.weekdayName(saturday, tz, Locale.US, short = true))
+        assertEquals("SATURDAY", WidgetLogic.weekdayName(saturday, tz, Locale.US, short = false))
+        assertEquals("ZATERDAG", WidgetLogic.weekdayName(saturday, tz, Locale.forLanguageTag("nl-NL"), short = false))
+        assertEquals("Dec", WidgetLogic.shortMonthName(saturday, tz, Locale.US))
+        assertEquals("Dec", WidgetLogic.shortMonthName(saturday, tz, Locale.forLanguageTag("nl-NL")))
+    }
+
+    @Test
+    fun currentDateItemCountAndDots() {
+        assertEquals("No items", WidgetLogic.itemCountLabel(0))
+        assertEquals("1 item", WidgetLogic.itemCountLabel(1))
+        assertEquals("5 items", WidgetLogic.itemCountLabel(5))
+        assertEquals(1, WidgetLogic.dateDotsCapacity(40))
+        assertEquals(4, WidgetLogic.dateDotsCapacity(70))
+        assertEquals(8, WidgetLogic.dateDotsCapacity(240))
+    }
 }

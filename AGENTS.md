@@ -116,7 +116,12 @@
   - Agenda: day headers (`Today · Sun 6`, `Tomorrow · Mon 7`, `Tue 8`) for days with items over the next 14 days, one-line items under each; today hides ended items; cut to the rows that fit without a trailing lone header (`agendaLines`).
   - Today and tomorrow: two columns with day headers and one-line items (`+N more` on overflow).
   - The former "Week number and next item" mode moved to Up next's "Show week number"; saved widgets with it fall back to Month.
-- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show week number" for Up next (default on; hides it at 2x1 and wider only), and the mode for Calendar. Stored in `week_calendar_widgets` prefs.
+- `Current date` widget (`CurrentDateWidgetProvider`), one row high, horizontal resize 1x1 to 2x1 (`maxResizeWidth` 240dp):
+  - Width < 110dp (1x1): `SAT · W51` (weekday and week number), the day number, and today's items.
+  - 2x1: weekday, day number, short month and today's items on the left, a 3dp accent bar (like Up next's color bar), then `WEEK <n>` centered on the right.
+  - Today's items are calendar color dots (`dateDotsCapacity`, then `+N`) or, with the per-widget "Show item count as number", `3 items`; no items shows `No items`.
+  - Weekday and month names follow the system language (`WidgetLogic.weekdayName`, `shortMonthName`); refreshes at midnight and on app writes.
+- Per-widget settings via `UpNextConfigActivity` (on placement and reconfigure, shared by all widgets): calendars (all checked = all calendars, including new ones), "Show week number" for Up next (default on; hides it at 2x1 and wider only), the mode for Calendar, and "Show item count as number" for Current date (default off). Stored in `week_calendar_widgets` prefs.
 - Week numbers (Up next, Week view title) use `WidgetLogic.displayedWeekNumber` and month rows `WidgetLogic.weekNumber`; see Week Numbers.
 - Colors follow the OS: `values`/`values-night` `widget_*` colors switch with system dark mode; on Android 12+ `values-v31`/`values-night-v31` map them to the system Material You palette (`@android:color/system_*`), so widgets match the wallpaper-based theme.
 - Refresh: `updatePeriodMillis` 30 min, an inexact alarm per provider at the next start/end/midnight (`WidgetRefresh.scheduleAt`), and `WidgetRefresh.updateAll` after app writes and in `MainActivity.onPause`. Tapping a widget opens the app.

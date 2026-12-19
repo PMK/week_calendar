@@ -15,7 +15,10 @@ import android.widget.TextView
 import com.pmk.week_calendar.R
 import java.util.TimeZone
 
-/** Per-widget settings: calendars, plus "Show week number" (Up next) or the mode (Calendar). */
+/**
+ * Per-widget settings: calendars, plus "Show week number" (Up next), the mode (Calendar)
+ * or "Show item count as number" (Current date).
+ */
 class UpNextConfigActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
@@ -36,7 +39,9 @@ class UpNextConfigActivity : Activity() {
         val providerName = manager.getAppWidgetInfo(widgetId)?.provider?.className
         val isWeekWidget = providerName == WeekWidgetProvider::class.java.name
         val isCalendarWidget = providerName == CalendarModesWidgetProvider::class.java.name
+        val isDateWidget = providerName == CurrentDateWidgetProvider::class.java.name
         title = when {
+            isDateWidget -> "Current date widget"
             isWeekWidget -> "Week view widget"
             isCalendarWidget -> "Calendar widget"
             else -> "Up next widget"
@@ -44,9 +49,14 @@ class UpNextConfigActivity : Activity() {
 
         setContentView(R.layout.widget_config)
         val weekNumberSwitch = findViewById<Switch>(R.id.config_show_week_number)
-        if (isWeekWidget || isCalendarWidget) {
+        if (isWeekWidget || isCalendarWidget || isDateWidget) {
             weekNumberSwitch.visibility = View.GONE
         }
+        val countSwitch = findViewById<Switch>(R.id.config_count_as_number)
+        if (isDateWidget) {
+            countSwitch.visibility = View.VISIBLE
+        }
+        countSwitch.isChecked = WidgetPrefs.countAsNumber(this, widgetId)
         weekNumberSwitch.isChecked = WidgetPrefs.showWeekNumber(this, widgetId)
         val modes = findViewById<RadioGroup>(R.id.config_modes)
         if (isCalendarWidget) {
@@ -93,12 +103,13 @@ class UpNextConfigActivity : Activity() {
             val ids = if (checked.size == calendars.size) emptySet() else checked
             val mode = modes.findViewById<RadioButton>(modes.checkedRadioButtonId)?.tag as? CalendarMode
                 ?: CalendarMode.MONTH
-            WidgetPrefs.save(this, widgetId, ids, weekNumberSwitch.isChecked, mode)
+            WidgetPrefs.save(this, widgetId, ids, weekNumberSwitch.isChecked, mode, countSwitch.isChecked)
 
             val now = System.currentTimeMillis()
             val tz = TimeZone.getDefault()
             when {
                 isWeekWidget -> WeekWidgetProvider.renderWidget(this, manager, widgetId, now, tz)
+                isDateWidget -> CurrentDateWidgetProvider.renderWidget(this, manager, widgetId, now, tz)
                 isCalendarWidget -> CalendarModesWidgetProvider.renderWidget(this, manager, widgetId, now, tz)
                 else -> UpNextWidgetProvider.renderWidget(this, manager, widgetId, now, tz)
             }

@@ -3220,6 +3220,7 @@ void main() {
     expect(find.text('Arctic'), findsOneWidget);
     expect(find.text('Forest Night'), findsOneWidget);
     expect(find.text('Ember Light'), findsOneWidget);
+    expect(find.text('High contrast'), findsOneWidget);
     expect(find.text('Noderunners'), findsOneWidget);
     await tester.tap(find.text('Dark').last);
     await tester.pumpAndSettle();

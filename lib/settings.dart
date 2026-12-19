@@ -1256,6 +1256,7 @@ enum _ThemePreference {
   arctic('Arctic'),
   forestNight('Forest Night'),
   emberLight('Ember Light'),
+  highContrast('High contrast'),
   noderunners('Noderunners');
 
   const _ThemePreference(this.label);
@@ -1263,6 +1264,17 @@ enum _ThemePreference {
   final String label;
 
   ThemeData get themeData {
+    if (this == _ThemePreference.highContrast) {
+      // Monochrome at maximum contrast: white on black, no tinted surfaces.
+      final colorScheme = ColorScheme.fromSeed(
+        seedColor: Colors.white,
+        brightness: Brightness.dark,
+        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        contrastLevel: 1.0,
+      ).copyWith(surface: Colors.black, onSurface: Colors.white);
+      return ThemeData(colorScheme: colorScheme, useMaterial3: true);
+    }
+
     final (seedColor, brightness) = switch (this) {
       _ThemePreference.light => (Colors.indigo, Brightness.light),
       _ThemePreference.dark => (Colors.indigo, Brightness.dark),
@@ -1279,6 +1291,7 @@ enum _ThemePreference {
         const Color(0xFFFD6D00),
         Brightness.dark,
       ),
+      _ThemePreference.highContrast => (Colors.white, Brightness.dark),
     };
 
     final colorScheme = ColorScheme.fromSeed(

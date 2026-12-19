@@ -39,6 +39,7 @@ class _WeekGrid extends StatelessWidget {
     required this.addEvent,
     required this.openEvent,
     required this.eventActions,
+    this.eventDrag,
     required this.selectTransferDate,
     this.layout = _WeekLayout.columns,
   });
@@ -55,6 +56,7 @@ class _WeekGrid extends StatelessWidget {
   final ValueChanged<DateTime> addEvent;
   final void Function(DateTime day, _CalendarItem item) openEvent;
   final void Function(DateTime day, _CalendarItem item) eventActions;
+  final _EventDragHandlers? eventDrag;
   final ValueChanged<DateTime>? selectTransferDate;
 
   @override
@@ -83,6 +85,7 @@ class _WeekGrid extends StatelessWidget {
           addEvent: addEvent,
           openEvent: openEvent,
           eventActions: eventActions,
+          eventDrag: eventDrag,
           selectTransferDate: selectTransferDate,
         ),
       );
@@ -106,6 +109,7 @@ class _WeekGrid extends StatelessWidget {
               addEvent: addEvent,
               openEvent: openEvent,
               eventActions: eventActions,
+              eventDrag: eventDrag,
               selectTransferDate: selectTransferDate,
             ),
           ),
@@ -122,6 +126,7 @@ class _WeekGrid extends StatelessWidget {
               addEvent: addEvent,
               openEvent: openEvent,
               eventActions: eventActions,
+              eventDrag: eventDrag,
               selectTransferDate: selectTransferDate,
             ),
           ),
@@ -163,6 +168,7 @@ class _DayColumn extends StatelessWidget {
     required this.addEvent,
     required this.openEvent,
     required this.eventActions,
+    this.eventDrag,
     required this.selectTransferDate,
   });
 
@@ -178,6 +184,7 @@ class _DayColumn extends StatelessWidget {
   final ValueChanged<DateTime> addEvent;
   final void Function(DateTime day, _CalendarItem item) openEvent;
   final void Function(DateTime day, _CalendarItem item) eventActions;
+  final _EventDragHandlers? eventDrag;
   final ValueChanged<DateTime>? selectTransferDate;
 
   @override
@@ -200,6 +207,7 @@ class _DayColumn extends StatelessWidget {
               addEvent: addEvent,
               openEvent: openEvent,
               eventActions: eventActions,
+              eventDrag: eventDrag,
               selectTransferDate: selectTransferDate,
             ),
           ),
@@ -221,6 +229,7 @@ class _DayCell extends StatelessWidget {
     required this.addEvent,
     required this.openEvent,
     required this.eventActions,
+    this.eventDrag,
     required this.selectTransferDate,
     this.compact = false,
   });
@@ -238,6 +247,7 @@ class _DayCell extends StatelessWidget {
   final ValueChanged<DateTime> addEvent;
   final void Function(DateTime day, _CalendarItem item) openEvent;
   final void Function(DateTime day, _CalendarItem item) eventActions;
+  final _EventDragHandlers? eventDrag;
   final ValueChanged<DateTime>? selectTransferDate;
 
   @override
@@ -285,135 +295,125 @@ class _DayCell extends StatelessWidget {
               openDay(day, events);
             }
           : null,
-      child: Container(
-        key: ValueKey('day-cell-${day.weekday}'),
-        margin: EdgeInsets.all((compact ? 3 : 6) * margins.outerScale),
-        padding: EdgeInsets.all((compact ? 8 : 12) * spacing),
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          border: Border.all(
-            color: isToday ? colorScheme.primary : colorScheme.outlineVariant,
-            width: isToday ? 2 : 1,
+      child: _EventDropTarget(
+        day: day,
+        eventDrag: eventDrag,
+        builder: (context, hovered) => Container(
+          key: ValueKey('day-cell-${day.weekday}'),
+          margin: EdgeInsets.all((compact ? 3 : 6) * margins.outerScale),
+          padding: EdgeInsets.all((compact ? 8 : 12) * spacing),
+          decoration: BoxDecoration(
+            color: hovered ? colorScheme.secondaryContainer : backgroundColor,
+            border: Border.all(
+              color: isToday || hovered
+                  ? colorScheme.primary
+                  : colorScheme.outlineVariant,
+              width: isToday || hovered ? 2 : 1,
+            ),
+            borderRadius: BorderRadius.circular(12),
           ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Flex(
-          direction: compact ? Axis.horizontal : Axis.vertical,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              // ponytail: fixed heading width keeps rows' items aligned.
-              width: compact ? 52 : null,
-              child: GestureDetector(
-                key: ValueKey('day-cell-heading-${day.weekday}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (transferDateSelected != null) {
-                    transferDateSelected(day);
-                  } else {
-                    openDay(day, events);
-                  }
-                },
-                child: compact
-                    // Rows can be short: shrink the stacked heading rather
-                    // than overflow the fixed cell.
-                    ? FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.topLeft,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [dayName, dateLabel],
+          child: Flex(
+            direction: compact ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                // ponytail: fixed heading width keeps rows' items aligned.
+                width: compact ? 52 : null,
+                child: GestureDetector(
+                  key: ValueKey('day-cell-heading-${day.weekday}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (transferDateSelected != null) {
+                      transferDateSelected(day);
+                    } else {
+                      openDay(day, events);
+                    }
+                  },
+                  child: compact
+                      // Rows can be short: shrink the stacked heading rather
+                      // than overflow the fixed cell.
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.topLeft,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [dayName, dateLabel],
+                          ),
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: dayName),
+                            dateLabel,
+                          ],
                         ),
-                      )
-                    : Row(
-                        children: [
-                          Expanded(child: dayName),
-                          dateLabel,
-                        ],
-                      ),
+                ),
               ),
-            ),
-            SizedBox(
-              height: compact ? 0 : 10 * spacing,
-              width: compact ? 10 * spacing : 0,
-            ),
-            Expanded(
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: GestureDetector(
-                        key: ValueKey('day-cell-empty-space-${day.weekday}'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (transferDateSelected != null) {
-                            transferDateSelected(day);
-                          } else if (hasOverflowEvents) {
-                            openDay(day, events);
-                          } else {
-                            addEvent(day);
-                          }
-                        },
-                        child: ListView.separated(
-                          padding: EdgeInsets.zero,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount:
-                              birthdays.length + tasks.length + events.length,
-                          separatorBuilder: (context, index) {
-                            return SizedBox(height: 6 * spacing);
+              SizedBox(
+                height: compact ? 0 : 10 * spacing,
+                width: compact ? 10 * spacing : 0,
+              ),
+              Expanded(
+                child: ClipRect(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: GestureDetector(
+                          key: ValueKey('day-cell-empty-space-${day.weekday}'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (transferDateSelected != null) {
+                              transferDateSelected(day);
+                            } else if (hasOverflowEvents) {
+                              openDay(day, events);
+                            } else {
+                              addEvent(day);
+                            }
                           },
-                          itemBuilder: (context, itemIndex) {
-                            if (itemIndex < birthdays.length) {
-                              return GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  if (transferDateSelected != null) {
-                                    transferDateSelected(day);
-                                  } else {
-                                    openDay(day, events);
-                                  }
-                                },
-                                child: _BirthdayRow(
-                                  birthday: birthdays[itemIndex],
-                                  day: day,
-                                ),
-                              );
-                            }
-                            final taskIndex = itemIndex - birthdays.length;
-                            if (taskIndex < tasks.length) {
-                              final task = tasks[taskIndex];
-                              return GestureDetector(
-                                key: ValueKey(
-                                  'day-cell-task-${day.weekday}-$taskIndex',
-                                ),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  if (transferDateSelected != null) {
-                                    transferDateSelected(day);
-                                  } else {
-                                    toggleTask(task);
-                                  }
-                                },
-                                child: _TaskRow(task: task),
-                              );
-                            }
-                            final index = taskIndex - tasks.length;
-                            return GestureDetector(
-                              key: ValueKey(
-                                'day-cell-event-${day.weekday}-$index',
-                              ),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                if (transferDateSelected != null) {
-                                  transferDateSelected(day);
-                                } else {
-                                  openEvent(day, events[index]);
-                                }
-                              },
-                              onLongPress: transferDateSelected != null
-                                  ? null
-                                  : () => eventActions(day, events[index]),
-                              child: _CalendarItemRow(
+                          child: ListView.separated(
+                            padding: EdgeInsets.zero,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount:
+                                birthdays.length + tasks.length + events.length,
+                            separatorBuilder: (context, index) {
+                              return SizedBox(height: 6 * spacing);
+                            },
+                            itemBuilder: (context, itemIndex) {
+                              if (itemIndex < birthdays.length) {
+                                return GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    if (transferDateSelected != null) {
+                                      transferDateSelected(day);
+                                    } else {
+                                      openDay(day, events);
+                                    }
+                                  },
+                                  child: _BirthdayRow(
+                                    birthday: birthdays[itemIndex],
+                                    day: day,
+                                  ),
+                                );
+                              }
+                              final taskIndex = itemIndex - birthdays.length;
+                              if (taskIndex < tasks.length) {
+                                final task = tasks[taskIndex];
+                                return GestureDetector(
+                                  key: ValueKey(
+                                    'day-cell-task-${day.weekday}-$taskIndex',
+                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    if (transferDateSelected != null) {
+                                      transferDateSelected(day);
+                                    } else {
+                                      toggleTask(task);
+                                    }
+                                  },
+                                  child: _TaskRow(task: task),
+                                );
+                              }
+                              final index = taskIndex - tasks.length;
+                              final row = _CalendarItemRow(
                                 item: events[index],
                                 showEndTimeDisplay: showEndTimeDisplay,
                                 isHighlighted:
@@ -423,51 +423,242 @@ class _DayCell extends StatelessWidget {
                                   events[index],
                                   day,
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                              final drag = transferDateSelected == null
+                                  ? eventDrag
+                                  : null;
+                              final draggable =
+                                  drag != null && drag.canMove(events[index]);
+                              return GestureDetector(
+                                key: ValueKey(
+                                  'day-cell-event-${day.weekday}-$index',
+                                ),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  if (transferDateSelected != null) {
+                                    transferDateSelected(day);
+                                  } else {
+                                    openEvent(day, events[index]);
+                                  }
+                                },
+                                // Writable events long-press into a drag; the
+                                // actions sheet opens when released in place.
+                                onLongPress:
+                                    transferDateSelected != null || draggable
+                                    ? null
+                                    : () => eventActions(day, events[index]),
+                                child: draggable
+                                    ? _DraggableEventRow(
+                                        day: day,
+                                        item: events[index],
+                                        handlers: drag,
+                                        child: row,
+                                      )
+                                    : row,
+                              );
+                            },
+                          ),
                         ),
                       ),
-                    ),
-                    if (hasOverflowEvents)
-                      Positioned.fill(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: FractionallySizedBox(
-                            heightFactor: 0.33,
-                            widthFactor: 1,
-                            child: GestureDetector(
-                              key: ValueKey('day-cell-gradient-${day.weekday}'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                if (transferDateSelected != null) {
-                                  transferDateSelected(day);
-                                } else {
-                                  openDay(day, events);
-                                }
-                              },
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      backgroundColor.withValues(alpha: 0),
-                                      backgroundColor,
-                                    ],
+                      if (hasOverflowEvents)
+                        Positioned.fill(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: FractionallySizedBox(
+                              heightFactor: 0.33,
+                              widthFactor: 1,
+                              child: GestureDetector(
+                                key: ValueKey(
+                                  'day-cell-gradient-${day.weekday}',
+                                ),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  if (transferDateSelected != null) {
+                                    transferDateSelected(day);
+                                  } else {
+                                    openDay(day, events);
+                                  }
+                                },
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        backgroundColor.withValues(alpha: 0),
+                                        backgroundColor,
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// What an event drag carries: the event and the day it was picked up on
+/// (a multi-day event can be picked up on any of its days).
+typedef _DraggedEvent = ({_CalendarItem item, DateTime day});
+
+/// Long-press drag of grid events. The page owns these: it vibrates, pages
+/// weeks at the screen edge and moves the event.
+class _EventDragHandlers {
+  const _EventDragHandlers({
+    required this.canMove,
+    required this.onStarted,
+    required this.onDropped,
+    required this.onCanceled,
+  });
+
+  /// Only events of writable calendars can be dragged.
+  final bool Function(_CalendarItem item) canMove;
+  final VoidCallback onStarted;
+
+  /// Dropped on day [to], another day than [from] where it was picked up.
+  final void Function(_CalendarItem item, DateTime from, DateTime to) onDropped;
+
+  /// Released anywhere else, including on its own day.
+  final void Function(DateTime day, _CalendarItem item) onCanceled;
+}
+
+/// A day cell that accepts dragged events from other days and highlights
+/// while one hovers over it.
+class _EventDropTarget extends StatelessWidget {
+  const _EventDropTarget({
+    required this.day,
+    required this.eventDrag,
+    required this.builder,
+  });
+
+  final DateTime day;
+  final _EventDragHandlers? eventDrag;
+  final Widget Function(BuildContext context, bool hovered) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final handlers = eventDrag;
+    if (handlers == null) {
+      return builder(context, false);
+    }
+    return DragTarget<_DraggedEvent>(
+      onWillAcceptWithDetails: (details) => !_isSameDay(details.data.day, day),
+      onAcceptWithDetails: (details) {
+        handlers.onDropped(details.data.item, details.data.day, day);
+      },
+      builder: (context, candidates, rejected) {
+        return builder(context, candidates.isNotEmpty);
+      },
+    );
+  }
+}
+
+/// An event row that a long press lifts into a shaking drag.
+class _DraggableEventRow extends StatelessWidget {
+  const _DraggableEventRow({
+    required this.day,
+    required this.item,
+    required this.handlers,
+    required this.child,
+  });
+
+  final DateTime day;
+  final _CalendarItem item;
+  final _EventDragHandlers handlers;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // The feedback lives in the overlay: carry over text size, theme and the
+    // grid display settings so it looks like the row.
+    final mediaQuery = MediaQuery.of(context);
+    final theme = Theme.of(context);
+    final display = _GridDisplay.maybeOf(context);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        Widget feedback = _ShakingEventFeedback(
+          width: constraints.maxWidth,
+          child: child,
+        );
+        if (display != null) {
+          feedback = _GridDisplay(
+            margins: display.margins,
+            twoLineEventNames: display.twoLineEventNames,
+            showNoteIcon: display.showNoteIcon,
+            child: feedback,
+          );
+        }
+        return LongPressDraggable<_DraggedEvent>(
+          data: (item: item, day: day),
+          // The page vibrates 1 ms instead of the default haptic.
+          hapticFeedbackOnStart: false,
+          onDragStarted: handlers.onStarted,
+          onDraggableCanceled: (velocity, offset) {
+            handlers.onCanceled(day, item);
+          },
+          feedback: MediaQuery(
+            data: mediaQuery,
+            child: Theme(data: theme, child: feedback),
+          ),
+          childWhenDragging: Opacity(opacity: 0.35, child: child),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+/// The lifted event: raised on a surface and shaking while it is dragged.
+class _ShakingEventFeedback extends StatefulWidget {
+  const _ShakingEventFeedback({required this.width, required this.child});
+
+  final double width;
+  final Widget child;
+
+  @override
+  State<_ShakingEventFeedback> createState() => _ShakingEventFeedbackState();
+}
+
+class _ShakingEventFeedbackState extends State<_ShakingEventFeedback>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shake = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 120),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _shake.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _shake,
+      builder: (context, child) {
+        return Transform.rotate(
+          angle: (_shake.value - 0.5) * 0.06,
+          child: child,
+        );
+      },
+      child: Material(
+        key: const ValueKey('event-drag-feedback'),
+        elevation: 6,
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(width: widget.width, child: widget.child),
       ),
     );
   }

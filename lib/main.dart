@@ -11,6 +11,11 @@ part 'bottom_sheets.dart';
 part 'week_grid.dart';
 part 'week_picker.dart';
 
+/// Dragging an event within this many pixels of the screen edge pages a
+/// week, then again after each [_edgePagingDelay] while it stays there.
+const _edgePagingZone = 40.0;
+const _edgePagingDelay = Duration(milliseconds: 1500);
+
 final _themePreferenceNotifier = ValueNotifier<_ThemePreference>(
   _ThemePreference.light,
 );
@@ -54,6 +59,14 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
 
   late DateTime _today;
   Timer? _midnightTimer;
+
+  /// Long-press event drag: where the finger is, whether it moved since the
+  /// drag started, and the screen edge (-1 left, 1 right) it pages towards.
+  Offset? _pointerPosition;
+  Offset? _eventDragOrigin;
+  var _eventDragMoved = false;
+  var _edgePagingDirection = 0;
+  Timer? _edgePagingTimer;
   late final PageController _weekPageController;
   late DateTime _currentWeekStart;
   late DateTime _displayedWeekStart;
@@ -143,6 +156,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     WidgetsBinding.instance.removeObserver(this);
     _launcherIconWeekRefreshTimer?.cancel();
     _midnightTimer?.cancel();
+    _edgePagingTimer?.cancel();
     _searchController
       ..removeListener(_handleSearchChanged)
       ..dispose();
@@ -276,70 +290,84 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
                 cancel: _cancelEventTransfer,
               ),
             Expanded(
-              child: GestureDetector(
-                onVerticalDragStart: _handleVerticalDragStart,
-                onVerticalDragUpdate: _handleVerticalDragUpdate,
-                onVerticalDragEnd: _handleVerticalDragEnd,
-                child: Stack(
-                  children: [
-                    _calendarTextSize(
-                      child: _GridDisplay(
-                        margins: _margins,
-                        twoLineEventNames: _twoLineEventNames,
-                        showNoteIcon: _showNoteIcon,
-                        child: PageView.builder(
-                          key: const ValueKey('week-page-view'),
-                          controller: _weekPageController,
-                          onPageChanged: _handleWeekPageChanged,
-                          itemBuilder: (context, page) {
-                            final weekStart = _weekStartForPage(page);
+              child: Listener(
+                onPointerDown: (event) => _pointerPosition = event.position,
+                onPointerMove: (event) {
+                  _pointerPosition = event.position;
+                  if (_eventDragOrigin != null) {
+                    _handleEventDragMove(event.position);
+                  }
+                },
+                onPointerUp: (_) => _stopEdgePaging(),
+                onPointerCancel: (_) => _stopEdgePaging(),
+                child: GestureDetector(
+                  onVerticalDragStart: _handleVerticalDragStart,
+                  onVerticalDragUpdate: _handleVerticalDragUpdate,
+                  onVerticalDragEnd: _handleVerticalDragEnd,
+                  child: Stack(
+                    children: [
+                      _calendarTextSize(
+                        child: _GridDisplay(
+                          margins: _margins,
+                          twoLineEventNames: _twoLineEventNames,
+                          showNoteIcon: _showNoteIcon,
+                          child: PageView.builder(
+                            key: const ValueKey('week-page-view'),
+                            controller: _weekPageController,
+                            onPageChanged: _handleWeekPageChanged,
+                            itemBuilder: (context, page) {
+                              final weekStart = _weekStartForPage(page);
 
-                            return _WeekGrid(
-                              weekStart: weekStart,
-                              layout: _weekLayout,
-                              eventsByDate: _eventsForWeek(weekStart),
-                              birthdays: _birthdays,
-                              tasks: _tasks,
-                              toggleTask: _toggleTask,
-                              showEndTimeDisplay: _showEndTimeDisplay,
-                              selectedSearchResult: _selectedSearchResult,
-                              openDay: _showDayEventsBottomSheet,
-                              addEvent: _showNewEventBottomSheet,
-                              openEvent: _showEventDetailsBottomSheet,
-                              eventActions: _showEventActions,
-                              selectTransferDate: _eventTransfer == null
-                                  ? null
-                                  : _handleEventTransferDateSelected,
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    if (_eventTransfer != null)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 16,
-                        child: Center(
-                          child: FilledButton(
-                            key: const ValueKey('event-transfer-cancel-button'),
-                            onPressed: _cancelEventTransfer,
-                            child: const Text('Cancel'),
+                              return _WeekGrid(
+                                weekStart: weekStart,
+                                layout: _weekLayout,
+                                eventsByDate: _eventsForWeek(weekStart),
+                                birthdays: _birthdays,
+                                tasks: _tasks,
+                                toggleTask: _toggleTask,
+                                showEndTimeDisplay: _showEndTimeDisplay,
+                                selectedSearchResult: _selectedSearchResult,
+                                openDay: _showDayEventsBottomSheet,
+                                addEvent: _showNewEventBottomSheet,
+                                openEvent: _showEventDetailsBottomSheet,
+                                eventActions: _showEventActions,
+                                eventDrag: _eventDragHandlers,
+                                selectTransferDate: _eventTransfer == null
+                                    ? null
+                                    : _handleEventTransferDateSelected,
+                              );
+                            },
                           ),
                         ),
                       ),
-                    if (_isSearchVisible)
-                      Positioned.fill(
-                        child: AbsorbPointer(
-                          child: ColoredBox(
-                            key: const ValueKey('search-grid-overlay'),
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primary.withValues(alpha: 0.18),
+                      if (_eventTransfer != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 16,
+                          child: Center(
+                            child: FilledButton(
+                              key: const ValueKey(
+                                'event-transfer-cancel-button',
+                              ),
+                              onPressed: _cancelEventTransfer,
+                              child: const Text('Cancel'),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                      if (_isSearchVisible)
+                        Positioned.fill(
+                          child: AbsorbPointer(
+                            child: ColoredBox(
+                              key: const ValueKey('search-grid-overlay'),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.primary.withValues(alpha: 0.18),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -430,13 +458,124 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     );
   }
 
+  late final _eventDragHandlers = _EventDragHandlers(
+    canMove: (item) => _isCalendarWritable(item.calendarId),
+    onStarted: _handleEventDragStarted,
+    onDropped: _handleEventDropped,
+    onCanceled: _handleEventDragCanceled,
+  );
+
+  void _handleEventDragStarted() {
+    unawaited(_calendarSyncGateway.vibrate(1).catchError((Object _) {}));
+    _eventDragOrigin = _pointerPosition;
+    _eventDragMoved = false;
+  }
+
+  /// Follows the dragging finger from a [Listener] around the grid: the
+  /// dragged row's own updates stop once paging disposes its week.
+  void _handleEventDragMove(Offset position) {
+    final origin = _eventDragOrigin;
+    if (origin == null) {
+      return;
+    }
+    if ((position - origin).distance > kTouchSlop) {
+      _eventDragMoved = true;
+    }
+    final width = MediaQuery.sizeOf(context).width;
+    final direction = position.dx < _edgePagingZone
+        ? -1
+        : position.dx > width - _edgePagingZone
+        ? 1
+        : 0;
+    if (direction == _edgePagingDirection) {
+      return;
+    }
+    _edgePagingTimer?.cancel();
+    _edgePagingDirection = direction;
+    if (direction == 0) {
+      return;
+    }
+    // Page now, then again every 1.5 s while the finger stays at this edge.
+    _pageWeekWhileDragging(direction);
+    _edgePagingTimer = Timer.periodic(
+      _edgePagingDelay,
+      (_) => _pageWeekWhileDragging(_edgePagingDirection),
+    );
+  }
+
+  void _pageWeekWhileDragging(int direction) {
+    if (!_weekPageController.hasClients) {
+      return;
+    }
+    final page = _weekPageController.page?.round() ?? 0;
+    unawaited(
+      _weekPageController.animateToPage(
+        page + direction,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  /// Lifting the finger stops paging; the drag's own end callbacks come
+  /// after this and still need [_eventDragMoved].
+  void _stopEdgePaging() {
+    _edgePagingTimer?.cancel();
+    _edgePagingTimer = null;
+    _edgePagingDirection = 0;
+  }
+
+  void _stopEventDrag() {
+    _stopEdgePaging();
+    _eventDragOrigin = null;
+  }
+
+  Future<void> _handleEventDropped(
+    _CalendarItem item,
+    DateTime from,
+    DateTime to,
+  ) async {
+    _stopEventDrag();
+    final start = item.startDateTime;
+    if (start == null) {
+      _showMessage('Event date could not be changed.');
+      return;
+    }
+    // Shift by the days between the two cells, so a multi-day event picked up
+    // on its second day keeps that day under the finger.
+    final days = DateTime.utc(
+      to.year,
+      to.month,
+      to.day,
+    ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+    final draft = _draftFromItemForDate(
+      item,
+      DateTime(start.year, start.month, start.day + days),
+      includeEventId: true,
+    );
+    if (draft == null) {
+      _showMessage('Event date could not be changed.');
+      return;
+    }
+    await _moveCalendarEvent(draft);
+  }
+
+  /// Released without dropping on another day: a hold without moving opens
+  /// the Copy / Move / Delete actions, a drag back to its own day does nothing.
+  void _handleEventDragCanceled(DateTime day, _CalendarItem item) {
+    final moved = _eventDragMoved;
+    _stopEventDrag();
+    if (!moved && mounted) {
+      unawaited(_showEventActions(day, item));
+    }
+  }
+
   Future<void> _showEventActions(DateTime day, _CalendarItem item) async {
     if (!_isCalendarWritable(item.calendarId)) {
       _showMessage('This calendar is read-only.');
       return;
     }
 
-    unawaited(_calendarSyncGateway.vibrate(1).catchError((Object _) {}));
     final action = await showModalBottomSheet<_EventAction>(
       context: context,
       showDragHandle: true,

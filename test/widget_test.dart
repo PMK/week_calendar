@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -815,6 +816,90 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.where((c) => c.method == 'deleteCalendarEvent'), hasLength(1));
     expect(find.text('Event deleted'), findsOneWidget);
+  });
+
+  testWidgets('holding an event shakes it and drops it on another day', (
+    WidgetTester tester,
+  ) async {
+    final calls = _mockWritableAndReadOnlyCalendars(calendarChannel);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    final monday = _startOfWeek(DateTime.now());
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('day-cell-event-1-0'))),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    // Lifted: only the dragged item shakes, with a 1 ms vibration.
+    expect(find.byKey(const ValueKey('event-drag-feedback')), findsOneWidget);
+    expect(calls.where((c) => c.method == 'vibrate'), hasLength(1));
+
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('day-cell-3'))),
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('event-actions-sheet')), findsNothing);
+    final update = calls.singleWhere((c) => c.method == 'updateCalendarEvent');
+    final start = DateTime.fromMillisecondsSinceEpoch(
+      (update.arguments as Map)['startMillis'] as int,
+    );
+    expect(
+      DateTime(start.year, start.month, start.day),
+      DateTime(monday.year, monday.month, monday.day + 2),
+    );
+    expect(find.text('Event moved'), findsOneWidget);
+  });
+
+  testWidgets('dragging an event to the screen edge pages a week at a time', (
+    WidgetTester tester,
+  ) async {
+    final calls = _mockWritableAndReadOnlyCalendars(calendarChannel);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    double page() => tester
+        .widget<PageView>(find.byKey(const ValueKey('week-page-view')))
+        .controller!
+        .page!;
+    final firstPage = page();
+    final monday = _startOfWeek(DateTime.now());
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('day-cell-event-1-0'))),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+
+    // At the right edge: one week now, another after 1.5 s there.
+    final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+    await gesture.moveTo(Offset(size.width - 5, size.height / 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(page(), firstPage + 1);
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(page(), firstPage + 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(page(), firstPage + 2);
+
+    // Away from the edge paging stops; drop on Monday two weeks later.
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('day-cell-1'))),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(page(), firstPage + 2);
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final update = calls.singleWhere((c) => c.method == 'updateCalendarEvent');
+    final start = DateTime.fromMillisecondsSinceEpoch(
+      (update.arguments as Map)['startMillis'] as int,
+    );
+    expect(
+      DateTime(start.year, start.month, start.day),
+      DateTime(monday.year, monday.month, monday.day + 14),
+    );
   });
 
   testWidgets('long-pressing a read-only event shows no actions', (

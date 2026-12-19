@@ -1975,7 +1975,14 @@ enum _ThemePreference {
         brightness: Brightness.dark,
         dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
         contrastLevel: 1.0,
-      ).copyWith(surface: Colors.black, onSurface: Colors.white);
+      ).copyWith(
+        surface: Colors.black,
+        onSurface: Colors.white,
+        // Today's day cell uses primaryContainer behind onSurface item titles,
+        // so it must stay dark; the monochrome default is light gray.
+        primaryContainer: const Color(0xFF333333),
+        onPrimaryContainer: Colors.white,
+      );
       return ThemeData(colorScheme: colorScheme, useMaterial3: true);
     }
 

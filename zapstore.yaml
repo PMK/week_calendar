@@ -28,6 +28,7 @@ images:
   - fastlane/metadata/android/en-US/images/phoneScreenshots/3.png
   - fastlane/metadata/android/en-US/images/phoneScreenshots/4.png
   - fastlane/metadata/android/en-US/images/phoneScreenshots/5.png
+  - fastlane/metadata/android/en-US/images/phoneScreenshots/6.png
 metadata_sources:
   - github
 pubkey: npub1empfs88d5tkzefvmg9mcs96kyn2xssnleg9h2nysy6wmpq2dfunq884nj0

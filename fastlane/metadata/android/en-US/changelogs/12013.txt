@@ -1,0 +1,7 @@
+- docs: update screenshots
+- feat: subscribe to read-only ICS calendars
+- feat: add a High contrast theme
+- feat: drag and drop calendar items onto another day
+- feat: add ten more calendar types as date labels
+- feat: add a calendar type setting with the 13-month fixed calendar
+- feat: add "Current date" home screen widget

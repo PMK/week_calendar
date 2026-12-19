@@ -36,6 +36,7 @@ Google Calendar, Samsung Calendar, Outlook / Exchange / Office 365 and any CalDA
 | Calendar (read/write) | Show, create and change events |
 | Contacts (read) | Birthdays, only when turned on |
 | Tasks (read/write) | Tasks.org / OpenTasks tasks, only when turned on |
+| Internet | Download ICS subscriptions, only when you add one |
 | Sync stats | Wait for a refresh to finish |
 | Vibrate | Feedback on pull to refresh and long-press |
 | Run at startup | Keep the week number icon current |

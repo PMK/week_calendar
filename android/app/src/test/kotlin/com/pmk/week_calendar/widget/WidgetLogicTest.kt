@@ -272,7 +272,6 @@ class WidgetLogicTest {
     @Test
     fun currentDateLabelsFollowTheLocale() {
         val saturday = at(2026, 12, 19, 10)
-        assertEquals(19, WidgetLogic.dayOfMonth(saturday, tz))
         assertEquals("SAT", WidgetLogic.weekdayName(saturday, tz, Locale.US, short = true))
         assertEquals("SATURDAY", WidgetLogic.weekdayName(saturday, tz, Locale.US, short = false))
         assertEquals("ZATERDAG", WidgetLogic.weekdayName(saturday, tz, Locale.forLanguageTag("nl-NL"), short = false))
@@ -288,5 +287,38 @@ class WidgetLogicTest {
         assertEquals(1, WidgetLogic.dateDotsCapacity(40))
         assertEquals(4, WidgetLogic.dateDotsCapacity(70))
         assertEquals(8, WidgetLogic.dateDotsCapacity(240))
+    }
+
+    @Test
+    fun fixedCalendarDates() {
+        val fixed = CalendarSystem.FIXED_13
+        assertEquals(SystemDate(2026, 1, 28), WidgetLogic.systemDate(20260128, fixed))
+        assertEquals(SystemDate(2026, 2, 1), WidgetLogic.systemDate(20260129, fixed))
+        // Common year: June 17 is June 28, June 18 is Sol 1, Dec 31 is Year Day.
+        assertEquals(SystemDate(2026, 6, 28), WidgetLogic.systemDate(20260617, fixed))
+        assertEquals(SystemDate(2026, 7, 1), WidgetLogic.systemDate(20260618, fixed))
+        assertEquals(SystemDate(2026, 13, 17), WidgetLogic.systemDate(20261219, fixed))
+        assertEquals("YD", WidgetLogic.dayNumberLabel(20261231, fixed))
+        // Leap year: June 17 is Leap Day, June 18 still Sol 1, Dec 31 Year Day.
+        assertEquals("LD", WidgetLogic.dayNumberLabel(20280617, fixed))
+        assertEquals(SystemDate(2028, 7, 1), WidgetLogic.systemDate(20280618, fixed))
+        assertEquals("YD", WidgetLogic.dayNumberLabel(20281231, fixed))
+        assertEquals("19", WidgetLogic.dayNumberLabel(20261219, CalendarSystem.GREGORIAN))
+    }
+
+    @Test
+    fun fixedCalendarMonthWidget() {
+        val fixed = CalendarSystem.FIXED_13
+        val saturday = at(2026, 12, 19, 10)
+        assertEquals("December 2026", WidgetLogic.monthTitle(saturday, tz, fixed))
+        assertEquals("Sol 2026", WidgetLogic.monthTitle(at(2026, 6, 20), tz, fixed))
+        // Fixed December starts on Thu Dec 3: the Monday row starts Nov 30.
+        val grid = WidgetLogic.monthGrid(saturday, tz, startsOnSunday = false, system = fixed)
+        assertEquals(20261130, grid.first().first())
+        assertEquals(20261203, grid.first()[3])
+        assertEquals(WidgetLogic.monthKey(20261203, fixed), WidgetLogic.monthKey(20261231, fixed))
+        assertEquals("Dec", WidgetLogic.shortMonthLabel(saturday, tz, Locale.US, fixed))
+        assertEquals("Year Day", WidgetLogic.shortMonthLabel(at(2026, 12, 31, 9), tz, Locale.US, fixed))
+        assertEquals("Today · Sat 17", WidgetLogic.dayHeaderLabel(at(2026, 12, 19), saturday, tz, fixed))
     }
 }

@@ -26,11 +26,12 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
                 WidgetLogic.startOfDay(start, tz, 7),
                 WidgetPrefs.calendarIds(context, widgetId),
             )
+            val system = WidgetPrefs.calendarSystem(context, widgetId)
             val views = when {
                 !WidgetData.hasCalendarPermission(context) -> WidgetViews.permissionMessage(context)
                 WidgetLogic.weekLayoutFor(heightDp) == WeekLayout.GRID ->
-                    grid(context, events, start, now, tz, widthDp, heightDp)
-                else -> strip(context, events, start, now, tz, widthDp)
+                    grid(context, events, start, now, tz, widthDp, heightDp, system)
+                else -> strip(context, events, start, now, tz, widthDp, system)
             }
             views.setOnClickPendingIntent(R.id.widget_root, WidgetViews.openApp(context))
             manager.updateAppWidget(widgetId, views)
@@ -44,6 +45,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
             now: Long,
             tz: TimeZone,
             widthDp: Int,
+            system: CalendarSystem,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_week_strip)
             views.setTextViewText(R.id.week_title, "Week ${WidgetLogic.displayedWeekNumber(now, tz, WidgetViews.startsOnSunday(context))}")
@@ -61,7 +63,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
                 )
                 val dayViews = RemoteViews(context.packageName, R.layout.widget_week_strip_day).apply {
                     setTextViewText(R.id.strip_weekday, if (shortNames) weekday.take(1) else weekday)
-                    setTextViewText(R.id.strip_date, "${day % 100}")
+                    setTextViewText(R.id.strip_date, WidgetLogic.dayNumberLabel(day, system))
                     if (day == today) {
                         setInt(R.id.strip_day_root, "setBackgroundResource", R.drawable.widget_today_background)
                     }
@@ -111,6 +113,7 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
             tz: TimeZone,
             widthDp: Int,
             heightDp: Int,
+            system: CalendarSystem,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_week)
             // Narrow grids (2 cells wide) have no room for text: show color dots.
@@ -130,7 +133,10 @@ class WeekWidgetProvider : CalendarWidgetProvider() {
                 val items = WidgetLogic.itemsOn(events, day, tz)
                 val dayLayout = if (dotsOnly) R.layout.widget_week_day_dots else R.layout.widget_week_day
                 val dayViews = RemoteViews(context.packageName, dayLayout).apply {
-                    setTextViewText(R.id.day_title, "${WidgetLogic.shortWeekday(dayStart, tz)} ${day % 100}")
+                    setTextViewText(
+                        R.id.day_title,
+                        "${WidgetLogic.shortWeekday(dayStart, tz)} ${WidgetLogic.dayNumberLabel(day, system)}",
+                    )
                     if (index == 0 || index == 3) {
                         setViewVisibility(R.id.day_divider, View.GONE)
                     }

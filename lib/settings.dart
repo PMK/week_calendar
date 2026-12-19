@@ -6,6 +6,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.enabledCalendarIds,
     required this.weekStartDay,
     required this.weekLayout,
+    required this.calendarSystem,
     required this.themePreference,
     required this.textSize,
     required this.margins,
@@ -23,6 +24,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.onCalendarEnabledIdsChanged,
     required this.onWeekStartDayChanged,
     required this.onWeekLayoutChanged,
+    required this.onCalendarSystemChanged,
     required this.onThemePreferenceChanged,
     required this.onTextSizeChanged,
     required this.onMarginsChanged,
@@ -40,6 +42,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final Set<String> enabledCalendarIds;
   final _WeekStartDay weekStartDay;
   final _WeekLayout weekLayout;
+  final _CalendarSystem calendarSystem;
   final _ThemePreference themePreference;
   final _TextSize textSize;
   final _Margins margins;
@@ -57,6 +60,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final ValueChanged<Set<String>> onCalendarEnabledIdsChanged;
   final ValueChanged<_WeekStartDay> onWeekStartDayChanged;
   final ValueChanged<_WeekLayout> onWeekLayoutChanged;
+  final ValueChanged<_CalendarSystem> onCalendarSystemChanged;
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
   final ValueChanged<_TextSize> onTextSizeChanged;
   final ValueChanged<_Margins> onMarginsChanged;
@@ -79,6 +83,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late Set<String> _enabledCalendarIds;
   late _WeekStartDay _weekStartDay;
   late _WeekLayout _weekLayout;
+  late _CalendarSystem _calendarSystem;
   late _ThemePreference _themePreference;
   late _TextSize _textSize;
   late _Margins _margins;
@@ -108,6 +113,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
     _enabledCalendarIds = Set<String>.of(widget.enabledCalendarIds);
     _weekStartDay = widget.weekStartDay;
     _weekLayout = widget.weekLayout;
+    _calendarSystem = widget.calendarSystem;
     _themePreference = widget.themePreference;
     _textSize = widget.textSize;
     _margins = widget.margins;
@@ -419,6 +425,40 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                   ),
                                   trailing: const Icon(Icons.chevron_right),
                                   onTap: _showWeekStartDialog,
+                                ),
+                                ListTile(
+                                  key: const ValueKey(
+                                    'settings-calendar-type-item',
+                                  ),
+                                  leading: const Icon(
+                                    Icons.calendar_month_outlined,
+                                  ),
+                                  title: const Text('Calendar type'),
+                                  trailing: DropdownButton<_CalendarSystem>(
+                                    key: const ValueKey(
+                                      'settings-calendar-type-dropdown',
+                                    ),
+                                    value: _calendarSystem,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      for (final system
+                                          in _CalendarSystem.values)
+                                        DropdownMenuItem(
+                                          value: system,
+                                          child: Text(system.label),
+                                        ),
+                                    ],
+                                    onChanged: (system) {
+                                      if (system == null ||
+                                          system == _calendarSystem) {
+                                        return;
+                                      }
+                                      setState(() {
+                                        _calendarSystem = system;
+                                      });
+                                      widget.onCalendarSystemChanged(system);
+                                    },
+                                  ),
                                 ),
                                 ListTile(
                                   key: const ValueKey(

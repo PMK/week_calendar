@@ -152,6 +152,7 @@ class MainActivity : FlutterActivity() {
             "textSize" to preferences.getString("textSize", null),
             "weekLayout" to preferences.getString("weekLayout", null),
             "margins" to preferences.getString("margins", null),
+            "calendarSystem" to preferences.getString("calendarSystem", null),
             "twoLineEventNames" to preferences.getBoolean("twoLineEventNames", false),
             "showNoteIcon" to preferences.getBoolean("showNoteIcon", false),
             "showWeekNumberInIcon" to preferences.getBoolean("showWeekNumberInIcon", false),
@@ -198,6 +199,7 @@ class MainActivity : FlutterActivity() {
             .putString("textSize", arguments["textSize"]?.toString())
             .putString("weekLayout", arguments["weekLayout"]?.toString())
             .putString("margins", arguments["margins"]?.toString())
+            .putString("calendarSystem", arguments["calendarSystem"]?.toString())
             .putBoolean("twoLineEventNames", arguments["twoLineEventNames"] == true)
             .putBoolean("showNoteIcon", arguments["showNoteIcon"] == true)
             .putBoolean("showWeekNumberInIcon", arguments["showWeekNumberInIcon"] == true)
@@ -209,6 +211,8 @@ class MainActivity : FlutterActivity() {
             .apply()
 
         LauncherIconManager.configureSchedule(this)
+        // Widgets that follow the app's calendar type or week start relabel now.
+        WidgetRefresh.updateAll(this)
         result.success(true)
     }
 

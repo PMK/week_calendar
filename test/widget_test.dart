@@ -1806,12 +1806,8 @@ void main() {
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
     expect(_lastSavedSettings(calls)['showBirthdays'], isTrue);
 
-    // Pull to refresh reloads birthdays too.
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('settings-calendars-item')),
-      -100,
-      scrollable: settingsList,
-    );
+    // Pull to refresh reloads birthdays too; it only arms at the very top.
+    tester.state<ScrollableState>(settingsList).position.jumpTo(0);
     await tester.pumpAndSettle();
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const ValueKey('settings-calendars-item'))),
@@ -2863,6 +2859,85 @@ void main() {
     );
   });
 
+  testWidgets('Calendar type relabels day cells with the 13-month calendar', (
+    WidgetTester tester,
+  ) async {
+    final savedSettings = <Map<dynamic, dynamic>>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'saveAppSettings') {
+            savedSettings.add(call.arguments as Map<dynamic, dynamic>);
+          }
+          return defaultHandler(call);
+        });
+
+    // Independent 13-month fixed labels: 28-day months with Sol after June;
+    // Leap Day after June 28 in leap years, Year Day on the last day.
+    String fixedLabel(DateTime date) {
+      const names = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Sol',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      final isLeap = DateTime(date.year, 2, 29).month == 2;
+      var dayOfYear =
+          DateTime.utc(
+            date.year,
+            date.month,
+            date.day,
+          ).difference(DateTime.utc(date.year)).inDays +
+          1;
+      if (isLeap && dayOfYear == 169) return 'Leap Day';
+      if (isLeap && dayOfYear > 169) dayOfYear--;
+      if (dayOfYear == 365) return 'Year Day';
+      return '${names[(dayOfYear - 1) ~/ 28]} ${(dayOfYear - 1) % 28 + 1}';
+    }
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+    final days = [for (var i = 0; i < 7; i++) monday.add(Duration(days: i))];
+    Finder dateIn(DateTime day, String label) => find.descendant(
+      of: find.byKey(ValueKey('day-cell-heading-${day.weekday}')),
+      matching: find.text(label),
+    );
+    // Gregorian by default.
+    for (final day in days) {
+      expect(dateIn(day, '${_shortMonth(day)} ${day.day}'), findsOneWidget);
+    }
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('settings-calendar-type-dropdown')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('13-month fixed').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+
+    for (final day in days) {
+      expect(dateIn(day, fixedLabel(day)), findsOneWidget);
+    }
+    // Week numbers keep the locale rules.
+    expect(find.textContaining('Week '), findsWidgets);
+    expect(savedSettings.last['calendarSystem'], 'fixed13');
+  });
+
   testWidgets('margins, 2-line event names and note icon settings', (
     WidgetTester tester,
   ) async {
@@ -3522,3 +3597,18 @@ List<MethodCall> _mockWritableAndReadOnlyCalendars(
       });
   return calls;
 }
+
+String _shortMonth(DateTime date) => const [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+][date.month - 1];

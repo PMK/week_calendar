@@ -16,7 +16,8 @@ import java.util.TimeZone
  *   bar (like Up next's color bar) and the week number on the right.
  * Items show as calendar color dots (`+N` when they do not fit) or, with the
  * per-widget "Show item count as number" setting, as `3 items`.
- * Weekday and month names follow the system language.
+ * Weekday and month names follow the system language; the day and month follow
+ * the widget's calendar type (its own, or the app's).
  */
 class CurrentDateWidgetProvider : CalendarWidgetProvider() {
     override fun render(context: Context, manager: AppWidgetManager, widgetId: Int, now: Long, tz: TimeZone): Long =
@@ -36,6 +37,7 @@ class CurrentDateWidgetProvider : CalendarWidgetProvider() {
                     context,
                     WidgetLogic.itemsOn(events, WidgetLogic.dayKey(now, tz), tz),
                     WidgetPrefs.countAsNumber(context, widgetId),
+                    WidgetPrefs.calendarSystem(context, widgetId),
                     now,
                     tz,
                     widthDp,
@@ -53,6 +55,7 @@ class CurrentDateWidgetProvider : CalendarWidgetProvider() {
             context: Context,
             items: List<WidgetEvent>,
             countAsNumber: Boolean,
+            system: CalendarSystem,
             now: Long,
             tz: TimeZone,
             widthDp: Int,
@@ -64,7 +67,8 @@ class CurrentDateWidgetProvider : CalendarWidgetProvider() {
             val center = if (compact) Gravity.CENTER_HORIZONTAL else Gravity.START
 
             // Launchers merge partial updates into the old views, so always set every state.
-            views.setTextViewText(R.id.date_day, WidgetLogic.dayOfMonth(now, tz).toString())
+            val today = WidgetLogic.dayKey(now, tz)
+            views.setTextViewText(R.id.date_day, WidgetLogic.dayNumberLabel(today, system))
             views.setTextViewText(
                 R.id.date_weekday,
                 if (compact) {
@@ -73,7 +77,7 @@ class CurrentDateWidgetProvider : CalendarWidgetProvider() {
                     WidgetLogic.weekdayName(now, tz, locale, short = false)
                 },
             )
-            views.setTextViewText(R.id.date_month, WidgetLogic.shortMonthName(now, tz, locale))
+            views.setTextViewText(R.id.date_month, WidgetLogic.shortMonthLabel(now, tz, locale, system))
             views.setViewVisibility(R.id.date_month, if (compact) View.GONE else View.VISIBLE)
             views.setTextViewText(R.id.date_week_number, "$weekNumber")
             val weekVisibility = if (compact) View.GONE else View.VISIBLE

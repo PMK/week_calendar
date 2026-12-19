@@ -10,6 +10,7 @@ import android.widget.Button
 import android.widget.ListView
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import com.pmk.week_calendar.R
@@ -17,7 +18,8 @@ import java.util.TimeZone
 
 /**
  * Per-widget settings: calendars, plus "Show week number" (Up next), the mode (Calendar)
- * or "Show item count as number" (Current date).
+ * or "Show item count as number" (Current date), and the calendar type for every
+ * widget that shows dates.
  */
 class UpNextConfigActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -40,6 +42,7 @@ class UpNextConfigActivity : Activity() {
         val isWeekWidget = providerName == WeekWidgetProvider::class.java.name
         val isCalendarWidget = providerName == CalendarModesWidgetProvider::class.java.name
         val isDateWidget = providerName == CurrentDateWidgetProvider::class.java.name
+        val isUpNext = !isWeekWidget && !isCalendarWidget && !isDateWidget
         title = when {
             isDateWidget -> "Current date widget"
             isWeekWidget -> "Week view widget"
@@ -57,6 +60,18 @@ class UpNextConfigActivity : Activity() {
             countSwitch.visibility = View.VISIBLE
         }
         countSwitch.isChecked = WidgetPrefs.countAsNumber(this, widgetId)
+        // Calendar type: "Same as app" (null) or a fixed type. Up next shows no dates.
+        val systemChoices = listOf<CalendarSystem?>(null) + CalendarSystem.entries
+        val systemSpinner = findViewById<Spinner>(R.id.config_calendar_system)
+        if (!isUpNext) {
+            findViewById<View>(R.id.config_calendar_system_row).visibility = View.VISIBLE
+            systemSpinner.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_dropdown_item,
+                systemChoices.map { it?.label ?: "Same as app" },
+            )
+            systemSpinner.setSelection(systemChoices.indexOf(WidgetPrefs.calendarSystemOverride(this, widgetId)))
+        }
         weekNumberSwitch.isChecked = WidgetPrefs.showWeekNumber(this, widgetId)
         val modes = findViewById<RadioGroup>(R.id.config_modes)
         if (isCalendarWidget) {
@@ -103,7 +118,8 @@ class UpNextConfigActivity : Activity() {
             val ids = if (checked.size == calendars.size) emptySet() else checked
             val mode = modes.findViewById<RadioButton>(modes.checkedRadioButtonId)?.tag as? CalendarMode
                 ?: CalendarMode.MONTH
-            WidgetPrefs.save(this, widgetId, ids, weekNumberSwitch.isChecked, mode, countSwitch.isChecked)
+            val systemOverride = if (isUpNext) null else systemChoices[systemSpinner.selectedItemPosition.coerceAtLeast(0)]
+            WidgetPrefs.save(this, widgetId, ids, weekNumberSwitch.isChecked, mode, countSwitch.isChecked, systemOverride)
 
             val now = System.currentTimeMillis()
             val tz = TimeZone.getDefault()

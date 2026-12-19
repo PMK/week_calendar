@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import com.pmk.week_calendar.LauncherIconManager
 
 /** Reads calendar instances for widgets straight from CalendarContract. */
 object WidgetData {
@@ -105,6 +106,19 @@ object WidgetPrefs {
     fun countAsNumber(context: Context, widgetId: Int): Boolean =
         prefs(context).getBoolean("count_number_$widgetId", false)
 
+    /** Per-widget calendar type; null follows the app's Settings > Calendar type. */
+    fun calendarSystemOverride(context: Context, widgetId: Int): CalendarSystem? =
+        CalendarSystem.fromKey(prefs(context).getString("calendar_system_$widgetId", null))
+
+    /** The calendar type a widget labels dates with: its override, else the app's. */
+    fun calendarSystem(context: Context, widgetId: Int): CalendarSystem =
+        calendarSystemOverride(context, widgetId)
+            ?: CalendarSystem.fromKey(
+                context.getSharedPreferences(LauncherIconManager.settingsName, Context.MODE_PRIVATE)
+                    .getString("calendarSystem", null),
+            )
+            ?: CalendarSystem.GREGORIAN
+
     fun mode(context: Context, widgetId: Int): CalendarMode =
         CalendarMode.entries.firstOrNull { it.name == prefs(context).getString("mode_$widgetId", null) }
             ?: CalendarMode.MONTH
@@ -116,12 +130,14 @@ object WidgetPrefs {
         showWeekNumber: Boolean,
         mode: CalendarMode,
         countAsNumber: Boolean = false,
+        calendarSystemOverride: CalendarSystem? = null,
     ) {
         prefs(context).edit()
             .putStringSet("calendars_$widgetId", calendarIds)
             .putBoolean("week_number_$widgetId", showWeekNumber)
             .putString("mode_$widgetId", mode.name)
             .putBoolean("count_number_$widgetId", countAsNumber)
+            .putString("calendar_system_$widgetId", calendarSystemOverride?.key)
             .apply()
     }
 
@@ -129,7 +145,7 @@ object WidgetPrefs {
         val editor = prefs(context).edit()
         for (id in widgetIds) {
             editor.remove("calendars_$id").remove("mode_$id")
-                .remove("week_number_$id").remove("count_number_$id")
+                .remove("week_number_$id").remove("count_number_$id").remove("calendar_system_$id")
         }
         editor.apply()
     }

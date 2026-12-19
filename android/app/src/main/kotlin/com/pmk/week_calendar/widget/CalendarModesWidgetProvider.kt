@@ -23,7 +23,8 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
             val mode = WidgetPrefs.mode(context, widgetId)
             val calendarIds = WidgetPrefs.calendarIds(context, widgetId)
             val startsOnSunday = WidgetViews.startsOnSunday(context)
-            val grid = WidgetLogic.monthGrid(now, tz, startsOnSunday)
+            val system = WidgetPrefs.calendarSystem(context, widgetId)
+            val grid = WidgetLogic.monthGrid(now, tz, startsOnSunday, system)
 
             val from = if (mode == CalendarMode.MONTH) {
                 startOfKey(grid.first().first(), tz)
@@ -39,9 +40,9 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
 
             val views = when {
                 !WidgetData.hasCalendarPermission(context) -> WidgetViews.permissionMessage(context)
-                mode == CalendarMode.MONTH -> month(context, grid, events, now, tz, widthDp, heightDp)
-                mode == CalendarMode.AGENDA -> agenda(context, events, now, tz, heightDp)
-                else -> twoDays(context, events, now, tz, heightDp)
+                mode == CalendarMode.MONTH -> month(context, grid, events, now, tz, widthDp, heightDp, system)
+                mode == CalendarMode.AGENDA -> agenda(context, events, now, tz, heightDp, system)
+                else -> twoDays(context, events, now, tz, heightDp, system)
             }
             views.setOnClickPendingIntent(R.id.widget_root, WidgetViews.openApp(context))
             manager.updateAppWidget(widgetId, views)
@@ -63,12 +64,13 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
             tz: TimeZone,
             widthDp: Int,
             heightDp: Int,
+            system: CalendarSystem,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_month)
-            views.setTextViewText(R.id.month_title, WidgetLogic.monthTitle(now, tz))
+            views.setTextViewText(R.id.month_title, WidgetLogic.monthTitle(now, tz, system))
             views.removeAllViews(R.id.month_rows)
             val today = WidgetLogic.dayKey(now, tz)
-            val currentMonth = today / 100
+            val currentMonth = WidgetLogic.monthKey(today, system)
             val secondary = context.getColor(R.color.widget_text_secondary)
             val showWeekNumbers = widthDp >= 180
 
@@ -104,8 +106,8 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
                         addView(
                             R.id.row_cells,
                             RemoteViews(context.packageName, R.layout.widget_month_cell).apply {
-                                setTextViewText(R.id.cell_day, "${key % 100}")
-                                if (key / 100 != currentMonth) {
+                                setTextViewText(R.id.cell_day, WidgetLogic.dayNumberLabel(key, system))
+                                if (WidgetLogic.monthKey(key, system) != currentMonth) {
                                     setTextColor(R.id.cell_day, secondary)
                                 }
                                 if (key == today) {
@@ -131,10 +133,17 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
             now: Long,
             tz: TimeZone,
             heightDp: Int,
+            system: CalendarSystem,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_agenda)
             views.removeAllViews(R.id.agenda_items)
-            val lines = WidgetLogic.agendaLines(events, now, tz, WidgetLogic.rowsThatFit(heightDp, reservedDp = 20))
+            val lines = WidgetLogic.agendaLines(
+                events,
+                now,
+                tz,
+                WidgetLogic.rowsThatFit(heightDp, reservedDp = 20),
+                system = system,
+            )
             if (lines.isEmpty()) {
                 views.addView(R.id.agenda_items, WidgetViews.emptyRow(context, "Nothing planned"))
             }
@@ -160,6 +169,7 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
             now: Long,
             tz: TimeZone,
             heightDp: Int,
+            system: CalendarSystem,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_two_days)
             // Header (~18dp) and widget padding (~20dp).
@@ -170,7 +180,7 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
             )
             for ((headerId, itemsId, offset) in panels) {
                 val dayStart = WidgetLogic.startOfDay(now, tz, offset)
-                views.setTextViewText(headerId, WidgetLogic.dayHeaderLabel(dayStart, now, tz))
+                views.setTextViewText(headerId, WidgetLogic.dayHeaderLabel(dayStart, now, tz, system))
                 views.removeAllViews(itemsId)
                 val items = WidgetLogic.itemsOn(events, WidgetLogic.dayKey(dayStart, tz), tz)
                     .filter { offset > 0 || it.end > now }

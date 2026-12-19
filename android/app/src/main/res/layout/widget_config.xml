@@ -20,6 +20,28 @@
         android:text="Show item count as number"
         android:visibility="gone" />
 
+    <LinearLayout
+        android:id="@+id/config_calendar_system_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Calendar type"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
+        <Spinner
+            android:id="@+id/config_calendar_system"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
     <RadioGroup
         android:id="@+id/config_modes"
         android:layout_width="match_parent"

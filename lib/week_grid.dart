@@ -265,7 +265,7 @@ class _DayCell extends StatelessWidget {
       ),
     );
     final dateLabel = Text(
-      '${_shortMonthName(day)} ${day.day}',
+      _shortDateLabel(day),
       style: textTheme.labelLarge?.copyWith(
         color: isToday
             ? colorScheme.onPrimaryContainer
@@ -758,7 +758,82 @@ String _formatTime(TimeOfDay time) {
 }
 
 String _fullDateLabel(DateTime date) {
-  return '${_fullDayName(date)}, ${_fullMonthName(date)} ${date.day}, ${date.year}';
+  return switch (_calendarSystem) {
+    _CalendarSystem.gregorian =>
+      '${_fullDayName(date)}, ${_fullMonthName(date)} ${date.day}, ${date.year}',
+    _CalendarSystem.fixed13 =>
+      '${_fullDayName(date)}, ${_fixedDateLabel(_fixedDateOf(date), short: false)}, ${date.year}',
+  };
+}
+
+/// "Dec 19", or "Sol 12", "Leap Day" or "Year Day" in the 13-month calendar.
+String _shortDateLabel(DateTime date) {
+  return switch (_calendarSystem) {
+    _CalendarSystem.gregorian => '${_shortMonthName(date)} ${date.day}',
+    _CalendarSystem.fixed13 => _fixedDateLabel(_fixedDateOf(date), short: true),
+  };
+}
+
+/// Settings > Calendar type: how dates are labeled. Every type labels the same
+/// Gregorian dates (events and pickers stay Gregorian) and week numbers keep
+/// the locale rules, so the title, launcher icon and widgets keep agreeing.
+/// Add new types here and in Kotlin `CalendarSystem` with the same name.
+enum _CalendarSystem {
+  gregorian('Gregorian'),
+  fixed13('13-month fixed');
+
+  const _CalendarSystem(this.label);
+
+  final String label;
+}
+
+/// App-wide like [_weekRules]: set from the saved settings, read by date labels.
+var _calendarSystem = _CalendarSystem.gregorian;
+
+const _fixedMonthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'Sol',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// International Fixed Calendar date of [date]: 13 months of 28 days. Leap Day
+/// (after June 28 in leap years) and Year Day (the last day of the year) belong
+/// to no month; they come back as day 29 of June and of December (month 13).
+({int month, int day}) _fixedDateOf(DateTime date) {
+  final dayOfYear =
+      DateTime.utc(
+        date.year,
+        date.month,
+        date.day,
+      ).difference(DateTime.utc(date.year)).inDays +
+      1;
+  final isLeapYear = DateTime(date.year, 2, 29).month == 2;
+  if (isLeapYear && dayOfYear == 169) {
+    return (month: 6, day: 29);
+  }
+  final day = isLeapYear && dayOfYear > 169 ? dayOfYear - 1 : dayOfYear;
+  if (day == 365) {
+    return (month: 13, day: 29);
+  }
+  return (month: (day - 1) ~/ 28 + 1, day: (day - 1) % 28 + 1);
+}
+
+String _fixedDateLabel(({int month, int day}) date, {required bool short}) {
+  if (date.day == 29) {
+    return date.month == 6 ? 'Leap Day' : 'Year Day';
+  }
+  final name = _fixedMonthNames[date.month - 1];
+  return '${short ? name.substring(0, 3) : name} ${date.day}';
 }
 
 String _shortDayName(DateTime date) => _fullDayName(date).substring(0, 3);

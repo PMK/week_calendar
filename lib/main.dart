@@ -140,6 +140,22 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     _enabledCalendarIds = {};
     _loadSettingsAndDisplayedWeekEvents();
     unawaited(_loadWeekRules());
+    unawaited(_refreshIcsSubscriptions(force: false));
+  }
+
+  /// Downloads ICS subscriptions (on start only those over an hour old) and
+  /// reloads the weeks when any changed.
+  Future<void> _refreshIcsSubscriptions({required bool force}) async {
+    try {
+      final changed = await _calendarSyncGateway.refreshIcsSubscriptions(
+        force: force,
+      );
+      if (changed && mounted) {
+        await _reloadAllWeeks();
+      }
+    } catch (_) {
+      // Offline or no channel: keep the last downloaded events.
+    }
   }
 
   /// Week numbers follow the system locale; re-read on resume in case the
@@ -1308,7 +1324,12 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
 
   Future<void> _refreshCalendarData() async {
     try {
-      await _calendarSyncGateway.requestCalendarSync();
+      await Future.wait([
+        _calendarSyncGateway.requestCalendarSync(),
+        _calendarSyncGateway
+            .refreshIcsSubscriptions(force: true)
+            .catchError((Object _) => false),
+      ]);
     } catch (_) {
       // Still reload what the provider already has.
     }
@@ -2317,6 +2338,51 @@ class _CalendarSyncGateway {
     });
   }
 
+  Future<List<_IcsSubscription>> getIcsSubscriptions() async {
+    final rows =
+        await _channel.invokeListMethod<Map<dynamic, dynamic>>(
+          'getIcsSubscriptions',
+        ) ??
+        const [];
+    return [
+      for (final row in rows)
+        (
+          id: row['id'].toString(),
+          name: row['name']?.toString() ?? '',
+          url: row['url']?.toString() ?? '',
+          color: Color((row['color'] as int? ?? 0xFF2563EB) & 0xFFFFFFFF),
+        ),
+    ];
+  }
+
+  /// Validates and downloads [url] on Android; returns the new calendar id.
+  /// Throws a [PlatformException] whose message explains a failure.
+  Future<String> subscribeIcs(String url, Color color) async {
+    final id = await _channel.invokeMethod<String>('subscribeIcs', {
+      'url': url,
+      'color': color.toARGB32(),
+    });
+    return id ?? '';
+  }
+
+  Future<void> unsubscribeIcs(String id) async {
+    await _channel.invokeMethod<void>('unsubscribeIcs', {'id': id});
+  }
+
+  Future<void> setIcsColor(String id, Color color) async {
+    await _channel.invokeMethod<void>('setIcsColor', {
+      'id': id,
+      'color': color.toARGB32(),
+    });
+  }
+
+  Future<bool> refreshIcsSubscriptions({required bool force}) async {
+    return await _channel.invokeMethod<bool>('refreshIcsSubscriptions', {
+          'force': force,
+        }) ??
+        false;
+  }
+
   Future<void> vibrate(int milliseconds) async {
     await _channel.invokeMethod<void>('vibrate', {
       'milliseconds': milliseconds,
@@ -2395,7 +2461,9 @@ class _CalendarSyncGateway {
       final calendar = _availableCalendarFromRow(row);
       final accountName = row['accountName']?.toString().trim();
       final accountType = row['accountType']?.toString().trim() ?? '';
-      final providerLabel = _calendarProviderLabel(accountType);
+      final providerLabel = row['subscription'] == true
+          ? 'ICS subscriptions'
+          : _calendarProviderLabel(accountType);
 
       if (calendar == null ||
           accountName == null ||

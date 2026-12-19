@@ -1467,7 +1467,7 @@ void main() {
         of: find.byKey(const ValueKey('settings-side-sheet')),
         matching: find.byType(ListView),
       ),
-      const Offset(0, -200),
+      const Offset(0, -300),
     );
     await tester.pumpAndSettle();
     expect(find.text('About'), findsOneWidget);
@@ -2659,6 +2659,10 @@ void main() {
 
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-week-number-icon-item')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('settings-week-number-icon-item')),
     );
@@ -3149,6 +3153,170 @@ void main() {
     expect(savedSettings.last['margins'], 'large');
   });
 
+  testWidgets('ICS subscriptions can be added, recolored and removed', (
+    WidgetTester tester,
+  ) async {
+    final defaultHandler = _defaultCalendarHandler();
+    final subscriptions = <Map<String, Object?>>[
+      {
+        'id': 'ics-1',
+        'name': 'Holidays',
+        'url': 'https://example.com/holidays.ics',
+        'color': 0xFF16A34A,
+      },
+    ];
+    final calls = <MethodCall>[];
+    Set<Object?>? savedCalendarIds;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          switch (call.method) {
+            case 'getIcsSubscriptions':
+              return subscriptions;
+            case 'subscribeIcs':
+              calls.add(call);
+              final url = (call.arguments as Map)['url'] as String;
+              if (url.contains('bad')) {
+                throw PlatformException(
+                  code: 'ICS_FAILED',
+                  message: 'This URL does not return an iCalendar (ICS) file.',
+                );
+              }
+              subscriptions.add({
+                'id': 'ics-2',
+                'name': 'Team',
+                'url': url,
+                'color': (call.arguments as Map)['color'],
+              });
+              return 'ics-2';
+            case 'setIcsColor':
+            case 'unsubscribeIcs':
+              calls.add(call);
+              if (call.method == 'unsubscribeIcs') {
+                subscriptions.removeWhere(
+                  (row) => row['id'] == (call.arguments as Map)['id'],
+                );
+              }
+              return null;
+            case 'saveAppSettings':
+              savedCalendarIds = Set.of(
+                (call.arguments as Map)['enabledCalendarIds'] as List,
+              );
+              return true;
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-subscriptions-item')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Holidays'), findsOneWidget);
+    expect(find.text('https://example.com/holidays.ics'), findsOneWidget);
+
+    // Format errors are caught before Android is asked.
+    await tester.tap(find.byKey(const ValueKey('ics-subscribe-button')));
+    await tester.pumpAndSettle();
+    final urlField = find.byKey(const ValueKey('ics-url-field'));
+    await tester.enterText(urlField, 'http://example.com/team.ics');
+    await tester.tap(find.byKey(const ValueKey('ics-subscribe-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter an https:// or webcal:// URL'), findsOneWidget);
+    expect(calls, isEmpty);
+
+    // Android's download check shows its message in the field.
+    await tester.enterText(urlField, 'https://example.com/bad.ics');
+    await tester.tap(find.byKey(const ValueKey('ics-subscribe-confirm')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('This URL does not return an iCalendar (ICS) file.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(urlField, 'webcal://example.com/team.ics');
+    await tester.tap(find.byKey(const ValueKey('ics-color-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('color-swatch-#FDE047')));
+    await tester.pumpAndSettle();
+    // Light colors get black text, dark colors white.
+    final preview = find.descendant(
+      of: find.byKey(const ValueKey('color-preview')),
+      matching: find.byType(Text),
+    );
+    expect(tester.widget<Text>(preview).style?.color, Colors.black);
+    await tester.tap(find.byKey(const ValueKey('color-swatch-#2563EB')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(preview).style?.color, Colors.white);
+    await tester.tap(find.byKey(const ValueKey('color-swatch-#FDE047')));
+    await tester.tap(find.byKey(const ValueKey('color-done-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ics-subscribe-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(calls.last.arguments, {
+      'url': 'webcal://example.com/team.ics',
+      'color': 0xFFFDE047,
+    });
+    expect(find.text('Team'), findsOneWidget);
+    expect(savedCalendarIds, contains('ics-2'));
+
+    await tester.tap(find.byKey(const ValueKey('ics-color-ics-1')));
+    await tester.pumpAndSettle();
+    final hexField = find.byKey(const ValueKey('color-hex-field'));
+    final doneButton = find.byKey(const ValueKey('color-done-button'));
+    expect(hexField, findsNothing);
+
+    // The middle of the color map is hue 180 at full strength.
+    await tester.tap(find.byKey(const ValueKey('color-map')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('color-advance-switch')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(hexField).controller!.text, '00FFFF');
+    await tester.tap(find.byKey(const ValueKey('color-swatch-#16A34A')));
+    await tester.pump();
+    expect(tester.widget<TextField>(hexField).controller!.text, '16A34A');
+
+    // Presets and sliders rewrite the hex field.
+    await tester.tap(find.byKey(const ValueKey('color-swatch-#9333EA')));
+    await tester.pump();
+    expect(tester.widget<TextField>(hexField).controller!.text, '9333EA');
+    expect(
+      tester
+          .widget<Slider>(find.byKey(const ValueKey('color-slider-Red')))
+          .value,
+      0x93,
+    );
+
+    // Incomplete hex blocks Done; a pasted '#' is dropped.
+    await tester.enterText(hexField, '12');
+    await tester.pump();
+    expect(find.text('Enter 6 hex digits'), findsOneWidget);
+    expect(tester.widget<FilledButton>(doneButton).onPressed, isNull);
+    await tester.enterText(hexField, '#abcdef');
+    await tester.pump();
+    expect(tester.widget<TextField>(hexField).controller!.text, 'abcdef');
+    expect(
+      tester
+          .widget<Slider>(find.byKey(const ValueKey('color-slider-Blue')))
+          .value,
+      0xEF,
+    );
+    await tester.tap(doneButton);
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'setIcsColor');
+    expect(calls.last.arguments, {'id': 'ics-1', 'color': 0xFFABCDEF});
+
+    await tester.tap(find.byKey(const ValueKey('ics-unsubscribe-ics-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ics-unsubscribe-confirm')));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'unsubscribeIcs');
+    expect(find.text('Team'), findsNothing);
+    expect(savedCalendarIds, isNot(contains('ics-2')));
+  });
+
   testWidgets('updates settings dialog and switch values', (
     WidgetTester tester,
   ) async {
@@ -3259,6 +3427,10 @@ void main() {
       isFalse,
     );
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-week-number-icon-item')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('settings-week-number-icon-item')),
     );

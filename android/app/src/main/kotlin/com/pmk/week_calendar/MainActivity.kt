@@ -132,6 +132,27 @@ class MainActivity : FlutterActivity() {
                 "deleteCalendarEvent" -> {
                     deleteCalendarEvent(call.arguments as? Map<*, *>, result)
                 }
+                "getIcsSubscriptions" -> runIcs(result) { IcsSubscriptions.list(this) }
+                "subscribeIcs" -> runIcs(result) {
+                    IcsSubscriptions.subscribe(
+                        this,
+                        call.argument<String>("url").orEmpty(),
+                        (call.argument<Number>("color") ?: 0xFF2563EB).toInt(),
+                    )
+                }
+                "unsubscribeIcs" -> runIcs(result) {
+                    IcsSubscriptions.unsubscribe(this, call.argument<String>("id")!!.toLong())
+                }
+                "setIcsColor" -> runIcs(result) {
+                    IcsSubscriptions.setColor(
+                        this,
+                        call.argument<String>("id")!!.toLong(),
+                        call.argument<Number>("color")!!.toInt(),
+                    )
+                }
+                "refreshIcsSubscriptions" -> runIcs(result) {
+                    IcsSubscriptions.refreshAll(this, call.argument<Boolean>("force") == true)
+                }
 
                 else -> result.notImplemented()
             }
@@ -341,6 +362,26 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Runs ICS subscription work off the UI thread; IcsException messages are shown to the user. */
+    private fun runIcs(result: MethodChannel.Result, work: () -> Any?) {
+        if (!hasCalendarPermission()) {
+            result.error("PERMISSION_DENIED", "Calendar permission is required.", null)
+            return
+        }
+        thread(name = "ics-subscriptions") {
+            try {
+                val value = work()
+                runOnUiThread { result.success(if (value is Unit) null else value) }
+            } catch (error: IcsException) {
+                runOnUiThread { result.error("ICS_FAILED", error.message, null) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("ICS_FAILED", error.message ?: "Subscription failed.", null)
+                }
+            }
+        }
+    }
+
     private fun getCalendars(result: MethodChannel.Result) {
         if (!hasCalendarPermission()) {
             result.error("PERMISSION_DENIED", "Calendar permission is required.", null)
@@ -387,13 +428,18 @@ class MainActivity : FlutterActivity() {
 
                     while (cursor.moveToNext()) {
                         val accountType = cursor.getString(accountTypeIndex).orEmpty()
+                        val accountName = cursor.getString(accountNameIndex).orEmpty()
                         val color = cursor.getInt(colorIndex).toLong() and 0xffffffffL
 
                         calendars.add(
                             mapOf(
                                 "id" to cursor.getLong(idIndex).toString(),
-                                "accountName" to cursor.getString(accountNameIndex).orEmpty(),
+                                "accountName" to accountName,
                                 "accountType" to accountType,
+                                "subscription" to IcsSubscriptions.isSubscription(
+                                    accountName,
+                                    accountType,
+                                ),
                                 "name" to cursor.getString(nameIndex).orEmpty(),
                                 "color" to color,
                                 "enabled" to (cursor.getInt(visibleIndex) != 0),

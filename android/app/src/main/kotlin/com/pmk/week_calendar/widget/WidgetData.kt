@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import com.pmk.week_calendar.IcsSubscriptions
 import com.pmk.week_calendar.LauncherIconManager
 
 /** Reads calendar instances for widgets straight from CalendarContract. */
@@ -77,8 +78,9 @@ object WidgetData {
                 CalendarContract.Calendars.ACCOUNT_NAME,
                 CalendarContract.Calendars.ACCOUNT_TYPE,
             ),
-            "${CalendarContract.Calendars.ACCOUNT_TYPE} != ?",
-            arrayOf(CalendarContract.ACCOUNT_TYPE_LOCAL),
+            "${CalendarContract.Calendars.ACCOUNT_TYPE} != ? OR " +
+                "${CalendarContract.Calendars.ACCOUNT_NAME} = ?",
+            arrayOf(CalendarContract.ACCOUNT_TYPE_LOCAL, IcsSubscriptions.ACCOUNT_NAME),
             "${CalendarContract.Calendars.ACCOUNT_NAME} ASC, ${CalendarContract.Calendars.CALENDAR_DISPLAY_NAME} ASC",
         )?.use { cursor ->
             while (cursor.moveToNext()) {

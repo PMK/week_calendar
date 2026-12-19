@@ -682,9 +682,7 @@ class _CalendarItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final coloredTextColor = item.color.computeLuminance() > 0.45
-        ? Colors.black
-        : Colors.white;
+    final coloredTextColor = _contrastTextColor(item.color);
     final timeLabel = _timeLabel();
     final titleTextColor = item.allDay
         ? coloredTextColor
@@ -1321,3 +1319,7 @@ class _BirthdayCakePainter extends CustomPainter {
     return oldDelegate.color != color;
   }
 }
+
+/// White or black text, whichever reads better on [background].
+Color _contrastTextColor(Color background) =>
+    background.computeLuminance() > 0.45 ? Colors.black : Colors.white;

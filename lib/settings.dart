@@ -401,6 +401,15 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                 ),
                                 ListTile(
                                   key: const ValueKey(
+                                    'settings-subscriptions-item',
+                                  ),
+                                  leading: const Icon(Icons.rss_feed),
+                                  title: const Text('ICS subscriptions'),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: _showSubscriptionsBottomSheet,
+                                ),
+                                ListTile(
+                                  key: const ValueKey(
                                     'settings-jump-to-week-item',
                                   ),
                                   leading: const Icon(Icons.today_outlined),
@@ -733,6 +742,32 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
       return;
     }
 
+    setState(() {
+      _enabledCalendarIds = enabledCalendarIds;
+    });
+    widget.onCalendarEnabledIdsChanged(Set<String>.of(enabledCalendarIds));
+  }
+
+  Future<void> _showSubscriptionsBottomSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        return _SubscriptionsBottomSheet(onChanged: _applySubscriptionChange);
+      },
+    );
+  }
+
+  /// New subscriptions start selected; any change reloads the weeks.
+  void _applySubscriptionChange({String? added, String? removed}) {
+    final enabledCalendarIds = Set<String>.of(_enabledCalendarIds);
+    if (added != null) {
+      enabledCalendarIds.add(added);
+    }
+    if (removed != null) {
+      enabledCalendarIds.remove(removed);
+    }
     setState(() {
       _enabledCalendarIds = enabledCalendarIds;
     });
@@ -1170,6 +1205,675 @@ class _CalendarSwitchRow extends StatelessWidget {
       onTap: () {
         onChanged(!enabled);
       },
+    );
+  }
+}
+
+typedef _IcsSubscription = ({String id, String name, String url, Color color});
+
+const _subscriptionColors = [
+  Color(0xFF2563EB),
+  Color(0xFF0891B2),
+  Color(0xFF16A34A),
+  Color(0xFF65A30D),
+  Color(0xFFFDE047),
+  Color(0xFFF59E0B),
+  Color(0xFFDC2626),
+  Color(0xFFDB2777),
+  Color(0xFF9333EA),
+  Color(0xFF78716C),
+  Color(0xFF000000),
+  Color(0xFFFFFFFF),
+];
+
+/// Settings > ICS subscriptions: subscribe, unsubscribe and recolor
+/// read-only ICS calendars.
+class _SubscriptionsBottomSheet extends StatefulWidget {
+  const _SubscriptionsBottomSheet({required this.onChanged});
+
+  final void Function({String? added, String? removed}) onChanged;
+
+  @override
+  State<_SubscriptionsBottomSheet> createState() =>
+      _SubscriptionsBottomSheetState();
+}
+
+class _SubscriptionsBottomSheetState extends State<_SubscriptionsBottomSheet> {
+  final _gateway = const _CalendarSyncGateway();
+  List<_IcsSubscription>? _subscriptions;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    List<_IcsSubscription> subscriptions;
+    try {
+      subscriptions = await _gateway.getIcsSubscriptions();
+    } catch (_) {
+      subscriptions = const [];
+    }
+    if (mounted) {
+      setState(() => _subscriptions = subscriptions);
+    }
+  }
+
+  Future<void> _subscribe() async {
+    final id = await showDialog<String>(
+      context: context,
+      builder: (context) => const _SubscribeIcsDialog(),
+    );
+    if (id == null) {
+      return;
+    }
+    await _load();
+    widget.onChanged(added: id);
+  }
+
+  Future<void> _changeColor(_IcsSubscription subscription) async {
+    final color = await showDialog<Color>(
+      context: context,
+      builder: (context) => _ColorPickerDialog(
+        initialColor: subscription.color,
+        sampleText: subscription.name,
+      ),
+    );
+    if (color == null || !mounted) {
+      return;
+    }
+    try {
+      await _gateway.setIcsColor(subscription.id, color);
+    } on PlatformException catch (error) {
+      _showError(error.message);
+      return;
+    }
+    await _load();
+    widget.onChanged();
+  }
+
+  Future<void> _unsubscribe(_IcsSubscription subscription) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Unsubscribe from ${subscription.name}?'),
+        content: const Text('Its events are removed from this device.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('ics-unsubscribe-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Unsubscribe'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    try {
+      await _gateway.unsubscribeIcs(subscription.id);
+    } on PlatformException catch (error) {
+      _showError(error.message);
+      return;
+    }
+    await _load();
+    widget.onChanged(removed: subscription.id);
+  }
+
+  void _showError(String? message) {
+    if (!mounted) {
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: Text(message ?? 'Something went wrong.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subscriptions = _subscriptions;
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+        ),
+        child: Material(
+          key: const ValueKey('subscriptions-bottom-sheet'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'ICS subscriptions',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('ics-subscribe-button'),
+                      onPressed: _subscribe,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Subscribe'),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: subscriptions == null
+                    ? const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    : subscriptions.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'No subscriptions. Subscribe to an ICS URL to show '
+                          'its events read-only.',
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        children: [
+                          for (final subscription in subscriptions)
+                            ListTile(
+                              key: ValueKey('ics-row-${subscription.id}'),
+                              contentPadding: const EdgeInsets.only(
+                                left: 8,
+                                right: 4,
+                              ),
+                              leading: IconButton(
+                                key: ValueKey('ics-color-${subscription.id}'),
+                                tooltip: 'Change color',
+                                onPressed: () => _changeColor(subscription),
+                                icon: _CalendarColorDot(
+                                  color: subscription.color,
+                                ),
+                              ),
+                              title: Text(
+                                subscription.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                subscription.url,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: IconButton(
+                                key: ValueKey(
+                                  'ics-unsubscribe-${subscription.id}',
+                                ),
+                                tooltip: 'Unsubscribe',
+                                onPressed: () => _unsubscribe(subscription),
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Format check before Android downloads the URL; Android validates again
+/// and checks that the server returns an iCalendar file.
+String? _icsUrlError(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    return 'Enter the ICS URL';
+  }
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null ||
+      !const {
+        'https',
+        'webcal',
+        'webcals',
+      }.contains(uri.scheme.toLowerCase()) ||
+      uri.host.isEmpty) {
+    return 'Enter an https:// or webcal:// URL';
+  }
+  return null;
+}
+
+class _SubscribeIcsDialog extends StatefulWidget {
+  const _SubscribeIcsDialog();
+
+  @override
+  State<_SubscribeIcsDialog> createState() => _SubscribeIcsDialogState();
+}
+
+class _SubscribeIcsDialogState extends State<_SubscribeIcsDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _urlController = TextEditingController();
+  var _color = _subscriptionColors.first;
+  String? _serverError;
+  var _isSubscribing = false;
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+    setState(() {
+      _isSubscribing = true;
+      _serverError = null;
+    });
+    try {
+      final id = await const _CalendarSyncGateway().subscribeIcs(
+        _urlController.text.trim(),
+        _color,
+      );
+      if (mounted) {
+        Navigator.of(context).pop(id);
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => _serverError = error.message ?? 'Subscription failed.');
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _serverError = 'Subscriptions need Android.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubscribing = false);
+      }
+    }
+  }
+
+  Future<void> _pickColor() async {
+    final color = await showDialog<Color>(
+      context: context,
+      builder: (context) =>
+          _ColorPickerDialog(initialColor: _color, sampleText: 'Event'),
+    );
+    if (color != null) {
+      setState(() => _color = color);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Subscribe to ICS'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              key: const ValueKey('ics-url-field'),
+              controller: _urlController,
+              autofocus: true,
+              enabled: !_isSubscribing,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: InputDecoration(
+                labelText: 'ICS URL *',
+                hintText: 'https://example.com/calendar.ics',
+                errorText: _serverError,
+                errorMaxLines: 3,
+              ),
+              validator: (value) => _icsUrlError(value ?? ''),
+              onChanged: (_) {
+                if (_serverError != null) {
+                  setState(() => _serverError = null);
+                }
+              },
+              onFieldSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              key: const ValueKey('ics-color-field'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Color'),
+              trailing: _CalendarColorDot(color: _color),
+              onTap: _isSubscribing ? null : _pickColor,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubscribing ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('ics-subscribe-confirm'),
+          onPressed: _isSubscribing ? null : _submit,
+          child: _isSubscribing
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Subscribe'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Any color: a color map, presets, and behind `Advanced` a hex field and
+/// red/green/blue sliders. The preview shows text in the black or white the
+/// week grid uses on it.
+class _ColorPickerDialog extends StatefulWidget {
+  const _ColorPickerDialog({
+    required this.initialColor,
+    required this.sampleText,
+  });
+
+  final Color initialColor;
+  final String sampleText;
+
+  @override
+  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
+}
+
+class _ColorPickerDialogState extends State<_ColorPickerDialog> {
+  late var _color = widget.initialColor.withAlpha(255);
+  late final _hexController = TextEditingController(text: _hexDigits(_color));
+  var _showAdvanced = false;
+
+  @override
+  void dispose() {
+    _hexController.dispose();
+    super.dispose();
+  }
+
+  static String _hexDigits(Color color) => (color.toARGB32() & 0xFFFFFF)
+      .toRadixString(16)
+      .padLeft(6, '0')
+      .toUpperCase();
+
+  bool get _isHexValid => _hexController.text.length == 6;
+
+  /// The map, sliders and presets also rewrite the hex field.
+  void _setColor(Color color) {
+    setState(() {
+      _color = color;
+      _hexController.text = _hexDigits(color);
+    });
+  }
+
+  void _handleHexChanged(String text) {
+    setState(() {
+      if (text.length == 6) {
+        _color = Color(0xFF000000 | int.parse(text, radix: 16));
+      }
+    });
+  }
+
+  Widget _slider(String label, int shift) {
+    final value = (_color.toARGB32() >> shift) & 0xFF;
+    return Row(
+      children: [
+        SizedBox(width: 56, child: Text(label)),
+        Expanded(
+          child: Slider(
+            key: ValueKey('color-slider-$label'),
+            value: value.toDouble(),
+            max: 255,
+            divisions: 255,
+            label: '$value',
+            semanticFormatterCallback: (value) => '$label ${value.round()}',
+            onChanged: (value) {
+              final argb =
+                  _color.toARGB32() & ~(0xFF << shift) | value.round() << shift;
+              _setColor(Color(argb));
+            },
+          ),
+        ),
+        SizedBox(width: 32, child: Text('$value', textAlign: TextAlign.end)),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _color;
+    final outline = Theme.of(context).colorScheme.outline;
+
+    return AlertDialog(
+      title: const Text('Color'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              key: const ValueKey('color-preview'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: outline),
+              ),
+              child: Text(
+                widget.sampleText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _contrastTextColor(color),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            _ColorMap(color: color, onChanged: _setColor),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final preset in _subscriptionColors)
+                  Tooltip(
+                    message: '#${_hexDigits(preset)}',
+                    child: InkWell(
+                      key: ValueKey('color-swatch-#${_hexDigits(preset)}'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => _setColor(preset),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: preset,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: preset == color
+                                ? Theme.of(context).colorScheme.onSurface
+                                : outline,
+                            width: preset == color ? 3 : 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const ValueKey('color-advance-switch'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Advanced'),
+              value: _showAdvanced,
+              onChanged: (value) => setState(() {
+                _showAdvanced = value;
+                // A hidden incomplete hex must not keep Done disabled.
+                if (!value && !_isHexValid) {
+                  _hexController.text = _hexDigits(_color);
+                }
+              }),
+            ),
+            if (_showAdvanced) ...[
+              TextField(
+                key: const ValueKey('color-hex-field'),
+                controller: _hexController,
+                maxLength: 6,
+                autocorrect: false,
+                textCapitalization: TextCapitalization.characters,
+                // Strips a pasted '#' before the 6-character limit applies.
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
+                ],
+                decoration: InputDecoration(
+                  labelText: 'Hex',
+                  prefixText: '#',
+                  counterText: '',
+                  errorText: _isHexValid ? null : 'Enter 6 hex digits',
+                ),
+                onChanged: _handleHexChanged,
+              ),
+              const SizedBox(height: 8),
+              _slider('Red', 16),
+              _slider('Green', 8),
+              _slider('Blue', 0),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('color-done-button'),
+          onPressed: _isHexValid
+              ? () => Navigator.of(context).pop(_color)
+              : null,
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tap or drag to pick: hue left to right, white at the top through the pure
+/// hue in the middle to black at the bottom (HSL at full saturation).
+class _ColorMap extends StatelessWidget {
+  const _ColorMap({required this.color, required this.onChanged});
+
+  final Color color;
+  final ValueChanged<Color> onChanged;
+
+  static final _hues = [
+    for (var hue = 0; hue <= 360; hue += 60)
+      HSLColor.fromAHSL(1, hue.toDouble(), 1, 0.5).toColor(),
+  ];
+
+  void _pick(BuildContext context, Offset position) {
+    final size = context.size;
+    if (size == null || size.isEmpty) {
+      return;
+    }
+    final x = (position.dx / size.width).clamp(0.0, 1.0);
+    final y = (position.dy / size.height).clamp(0.0, 1.0);
+    onChanged(HSLColor.fromAHSL(1, x * 360, 1, 1 - y).toColor());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hsl = HSLColor.fromColor(color);
+
+    return GestureDetector(
+      key: const ValueKey('color-map'),
+      onTapDown: (details) => _pick(context, details.localPosition),
+      onPanStart: (details) => _pick(context, details.localPosition),
+      onPanUpdate: (details) => _pick(context, details.localPosition),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          height: 160,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: _hues),
+                  ),
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.white, Color(0x00FFFFFF)],
+                      stops: [0, 0.5],
+                    ),
+                  ),
+                ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x00000000), Colors.black],
+                      stops: [0.5, 1],
+                    ),
+                  ),
+                ),
+              ),
+              // Grays have no hue, so their marker sits at the left edge.
+              Align(
+                alignment: Alignment(
+                  hsl.hue / 180 - 1,
+                  (1 - hsl.lightness) * 2 - 1,
+                ),
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: _contrastTextColor(color),
+                      width: 2,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

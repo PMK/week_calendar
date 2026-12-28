@@ -171,12 +171,14 @@ internal object LauncherIconManager {
         )
     }
 
-    /** Icon for the current week as the app shows it, numbered by the system locale's rules. */
+    /** Icon for the current week as the app shows it, numbered by the device region's week rules. */
     fun currentWeekIconName(context: Context): String {
+        val tz = TimeZone.getDefault()
         val week = WidgetLogic.displayedWeekNumber(
             System.currentTimeMillis(),
-            TimeZone.getDefault(),
+            tz,
             WidgetViews.startsOnSunday(context),
+            WidgetViews.weekRulesLocale(tz),
         )
         return "icon_${week.coerceIn(1, 53)}"
     }

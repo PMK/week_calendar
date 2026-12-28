@@ -96,7 +96,7 @@ class CalendarModesWidgetProvider : CalendarWidgetProvider() {
                 val rowViews = RemoteViews(context.packageName, R.layout.widget_month_row).apply {
                     if (showWeekNumbers) {
                         // Number by the mid-row day: correct even when rows start on another day than the locale week.
-                        setTextViewText(R.id.week_no, "${WidgetLogic.weekNumber(startOfKey(week[3], tz), tz)}")
+                        setTextViewText(R.id.week_no, "${WidgetLogic.weekNumber(startOfKey(week[3], tz), tz, WidgetViews.weekRulesLocale(tz))}")
                     } else {
                         setViewVisibility(R.id.week_no, View.GONE)
                     }

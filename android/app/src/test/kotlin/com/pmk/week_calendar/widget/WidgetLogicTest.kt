@@ -262,6 +262,40 @@ class WidgetLogicTest {
     }
 
     @Test
+    fun `week rules follow the time zone region, not only the language`() {
+        val dec28 = at(2026, 12, 28, 12)
+        // English (US) phone set to the Netherlands: ISO week 53, not US week 1 of 2027.
+        val usInNl = WidgetLogic.weekRulesLocale(Locale.US, "NL")
+        assertEquals("en", usInNl.language)
+        assertEquals("NL", usInNl.country)
+        assertEquals(53, WidgetLogic.displayedWeekNumber(dec28, tz, false, usInNl))
+        assertEquals(53, WidgetLogic.displayedWeekNumber(dec28, tz, true, usInNl))
+        assertEquals(53, WidgetLogic.weekNumber(at(2027, 1, 3), tz, usInNl))
+        assertEquals(1, WidgetLogic.weekNumber(at(2027, 1, 4), tz, usInNl))
+        // Dutch phone in the Netherlands stays ISO.
+        assertEquals(53, WidgetLogic.displayedWeekNumber(dec28, tz, false, WidgetLogic.weekRulesLocale(Locale.forLanguageTag("nl-NL"), "NL")))
+        // Dutch phone in the US counts US weeks.
+        assertEquals(1, WidgetLogic.displayedWeekNumber(dec28, tz, false, WidgetLogic.weekRulesLocale(Locale.forLanguageTag("nl-NL"), "US")))
+        // UTC (001), no region or a bad value keep the language's region.
+        for (region in listOf("001", null, "nl")) {
+            assertEquals(1, WidgetLogic.displayedWeekNumber(dec28, tz, false, WidgetLogic.weekRulesLocale(Locale.US, region)))
+        }
+    }
+
+    @Test
+    fun `week rules always count Gregorian weeks`() {
+        for (tag in listOf("ja-JP-u-ca-japanese", "th-TH-u-ca-buddhist", "nl-NL-u-ca-hebrew", "ar-SA-u-ca-islamic")) {
+            val locale = WidgetLogic.weekRulesLocale(Locale.forLanguageTag(tag), "NL")
+            assertEquals("gregory", locale.getUnicodeLocaleType("ca"), tag)
+            assertEquals(true, Calendar.getInstance(tz, locale) is java.util.GregorianCalendar, tag)
+            assertEquals(53, WidgetLogic.displayedWeekNumber(at(2026, 12, 28, 12), tz, false, locale), tag)
+        }
+        // Legacy Japanese imperial locale still parses.
+        val legacy = WidgetLogic.weekRulesLocale(Locale("ja", "JP", "JP"), "JP")
+        assertEquals(true, Calendar.getInstance(tz, legacy) is java.util.GregorianCalendar)
+    }
+
+    @Test
     fun `next refresh is the nearest boundary, midnight or at least a minute away`() {
         val events = listOf(timed("Next", at(2026, 12, 3, 11)))
         assertEquals(at(2026, 12, 3, 11), WidgetLogic.nextRefresh(events, now, tz))

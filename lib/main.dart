@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'calendar_systems.dart';
+import 'week_numbers.dart';
 
 part 'settings.dart';
 part 'bottom_sheets.dart';
@@ -158,10 +159,10 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
     }
   }
 
-  /// Week numbers follow the system locale; re-read on resume in case the
-  /// language or first day of week changed.
+  /// Week numbers follow the device region; re-read on resume in case the
+  /// language, region or first day of week changed.
   Future<void> _loadWeekRules() async {
-    final rules = await _settingsGateway.loadWeekRules() ?? _isoWeekRules;
+    final rules = await _settingsGateway.loadWeekRules() ?? isoWeekRules;
     if (rules != _weekRules && mounted) {
       setState(() => _weekRules = rules);
     }
@@ -2673,8 +2674,8 @@ class _SettingsGateway {
     );
   }
 
-  /// The system locale's week rules, or null where Android cannot answer.
-  Future<({int firstWeekday, int minimalDays})?> loadWeekRules() async {
+  /// The device region's week rules, or null where Android cannot answer.
+  Future<WeekRules?> loadWeekRules() async {
     try {
       final row = await _channel.invokeMapMethod<dynamic, dynamic>(
         'getWeekRules',

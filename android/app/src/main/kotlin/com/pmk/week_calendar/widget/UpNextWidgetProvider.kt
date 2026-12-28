@@ -60,7 +60,7 @@ class UpNextWidgetProvider : CalendarWidgetProvider() {
             heightDp: Int,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_up_next)
-            views.setTextViewText(R.id.week_number, "${WidgetLogic.displayedWeekNumber(now, tz, WidgetViews.startsOnSunday(context))}")
+            views.setTextViewText(R.id.week_number, "${WidgetLogic.displayedWeekNumber(now, tz, WidgetViews.startsOnSunday(context), WidgetViews.weekRulesLocale(tz))}")
 
             if (layout == UpNextLayout.TINY) {
                 // One cell: always the week number alone, centered.

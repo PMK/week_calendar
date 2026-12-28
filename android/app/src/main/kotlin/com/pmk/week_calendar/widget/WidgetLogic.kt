@@ -343,7 +343,7 @@ object WidgetLogic {
      * Week number of the day containing [millis] by [locale]'s week rules (first day of
      * the week and minimal days in week 1): ISO-8601 for e.g. nl-NL, Sunday-based for en-US.
      */
-    fun weekNumber(millis: Long, tz: TimeZone, locale: Locale = Locale.getDefault()): Int =
+    fun weekNumber(millis: Long, tz: TimeZone, locale: Locale): Int =
         Calendar.getInstance(tz, locale).apply { timeInMillis = millis }.get(Calendar.WEEK_OF_YEAR)
 
     /**
@@ -354,8 +354,20 @@ object WidgetLogic {
         now: Long,
         tz: TimeZone,
         startsOnSunday: Boolean,
-        locale: Locale = Locale.getDefault(),
+        locale: Locale,
     ): Int = weekNumber(startOfDay(weekStart(now, tz, startsOnSunday), tz, 3), tz, locale)
+
+    /**
+     * Locale whose week rules number the weeks: the system language with the region of the
+     * device's time zone (Settings > Date & time > Region), so English (US) in the Netherlands
+     * still counts ISO weeks. [timeZoneRegion] like `NL`; `001` (UTC) or null keeps the language's
+     * region. Always Gregorian: the app's calendar type and a `-u-ca-` locale only relabel dates.
+     */
+    fun weekRulesLocale(locale: Locale, timeZoneRegion: String?): Locale =
+        Locale.Builder().setLanguageTag(locale.toLanguageTag()).apply {
+            if (timeZoneRegion != null && timeZoneRegion.matches(Regex("[A-Z]{2}"))) setRegion(timeZoneRegion)
+            setUnicodeLocaleKeyword("ca", "gregory")
+        }.build()
 
     /** Earliest moment the shown content can change: next start/end or midnight. */
     fun nextRefresh(events: List<WidgetEvent>, now: Long, tz: TimeZone): Long {

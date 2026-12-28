@@ -18,7 +18,7 @@
 - The main screen is a one-week calendar view.
 - `AppBar`:
   - Left action: `Today`, disabled when current week is visible.
-  - Center title: `Week <number>, <year>`, numbered by the system locale's week rules (see Week Numbers).
+  - Center title: `Week <number>, <year>`, numbered by the device region's week rules (see Week Numbers).
   - Right action: hamburger menu icon that opens Settings.
 - Body:
   - Two-column week grid.
@@ -95,10 +95,10 @@
 
 ## Week Numbers
 
-- All week numbers follow the system locale's week rules (first day of week and minimal days in week 1): nl-NL gives ISO-8601 (week 53 on Dec 31, 2026), en-US gives Sunday-based weeks where week 1 contains Jan 1 (week 1 of 2027 on Dec 31, 2026).
+- All week numbers follow the week rules (first day of week and minimal days in week 1) of the device region: the system language with the region of the time zone (Settings > Date & time > Region, `android.icu.util.TimeZone.getRegion`), so English (US) set to Europe/Amsterdam still counts ISO weeks. UTC (`001`) or no region keeps the language's region. NL gives ISO-8601 (week 53 on Dec 28-31, 2026), US gives Sunday-based weeks where week 1 contains Jan 1 (week 1 of 2027 on Dec 31, 2026). Weeks are always Gregorian (`-u-ca-gregory`); neither the app's calendar type nor a locale calendar changes them.
 - A displayed week (app title, week picker, widgets, icon, month widget rows) is numbered by its middle day (week start + 3 days), so the number is right even when the app's `Week starts on` differs from the locale's first day of week, and title, widgets and icon always agree.
-- Kotlin: `WidgetLogic.weekNumber` (`java.util.Calendar.getInstance(tz, Locale.getDefault())`) and `displayedWeekNumber`.
-- Dart: `_weekRules` (default ISO, `_isoWeekRules`) is loaded from the `getWeekRules` MethodChannel call (`firstWeekday` as Dart weekday, `minimalDays`) on startup and on every resume; `_weekOf` returns number and week-based year, `_weekOfWeekStarting` numbers a displayed week. No answer from Android resets to ISO.
+- Kotlin: `WidgetLogic.weekRulesLocale` (pure, tested) builds the locale; `WidgetViews.weekRulesLocale()` feeds it `Locale.getDefault()` and the time zone region. `WidgetLogic.weekNumber` / `displayedWeekNumber` take that locale; `getWeekRules` reads its `java.util.Calendar`.
+- Dart: pure library `lib/week_numbers.dart` (`WeekRules`, `isoWeekRules`, `weekOf`, `weekOfWeekStarting`, tested in `test/week_numbers_test.dart`). `_weekRules` (default `isoWeekRules`) is loaded from the `getWeekRules` MethodChannel call (`firstWeekday` as Dart weekday, `minimalDays`) on startup and on every resume; `_weekOfWeekStarting` numbers a displayed week with it (number and week-based year). No answer from Android resets to ISO.
 
 ## Home Screen Widgets
 

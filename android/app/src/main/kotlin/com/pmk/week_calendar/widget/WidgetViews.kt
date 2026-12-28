@@ -11,6 +11,7 @@ import android.widget.RemoteViews
 import com.pmk.week_calendar.LauncherIconManager
 import com.pmk.week_calendar.MainActivity
 import com.pmk.week_calendar.R
+import java.util.Locale
 import java.util.TimeZone
 
 /** RemoteViews pieces shared by the widgets. */
@@ -18,6 +19,16 @@ object WidgetViews {
     fun startsOnSunday(context: Context): Boolean =
         context.getSharedPreferences(LauncherIconManager.settingsName, Context.MODE_PRIVATE)
             .getString("weekStartDay", null) == "sunday"
+
+    /** Week rules of where the device is set to be; see [WidgetLogic.weekRulesLocale]. */
+    fun weekRulesLocale(tz: TimeZone = TimeZone.getDefault()): Locale {
+        val region = try {
+            android.icu.util.TimeZone.getRegion(tz.id)
+        } catch (_: IllegalArgumentException) {
+            null // Custom ids like GMT+01:00 have no region.
+        }
+        return WidgetLogic.weekRulesLocale(Locale.getDefault(), region)
+    }
 
     fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context,

@@ -62,7 +62,7 @@ class CurrentDateWidgetProvider : CalendarWidgetProvider() {
         ): RemoteViews {
             val locale = Locale.getDefault()
             val compact = widthDp < WidgetLogic.SMALL_MIN_WIDTH_DP
-            val weekNumber = WidgetLogic.displayedWeekNumber(now, tz, WidgetViews.startsOnSunday(context), locale)
+            val weekNumber = WidgetLogic.displayedWeekNumber(now, tz, WidgetViews.startsOnSunday(context), WidgetViews.weekRulesLocale(tz))
             val views = RemoteViews(context.packageName, R.layout.widget_current_date)
             val center = if (compact) Gravity.CENTER_HORIZONTAL else Gravity.START
 

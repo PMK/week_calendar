@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import com.pmk.week_calendar.widget.WidgetRefresh
+import com.pmk.week_calendar.widget.WidgetViews
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -93,8 +94,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "getAppSettings" -> result.success(getAppSettings())
                 "getWeekRules" -> {
-                    // System locale week rules; Dart weekday: Monday = 1 ... Sunday = 7.
-                    val calendar = java.util.Calendar.getInstance(java.util.Locale.getDefault())
+                    // Week rules of the device region; Dart weekday: Monday = 1 ... Sunday = 7.
+                    val calendar = java.util.Calendar.getInstance(WidgetViews.weekRulesLocale())
                     result.success(
                         mapOf(
                             "firstWeekday" to (calendar.firstDayOfWeek + 5) % 7 + 1,

@@ -1,0 +1,3 @@
+- fix: number weeks by the device region, not only the language
+- docs: replace screenshot to show ICS feature
+- docs(README): add permission "internet"

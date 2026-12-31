@@ -61,7 +61,7 @@ class UpNextConfigActivity : Activity() {
         }
         countSwitch.isChecked = WidgetPrefs.countAsNumber(this, widgetId)
         // Calendar type: "Same as app" (null) or a fixed type. Up next shows no dates.
-        val systemChoices = listOf<CalendarSystem?>(null) + CalendarSystem.entries
+        val systemChoices = listOf<CalendarSystem?>(null) + CalendarSystem.choices
         val systemSpinner = findViewById<Spinner>(R.id.config_calendar_system)
         if (!isUpNext) {
             findViewById<View>(R.id.config_calendar_system_row).visibility = View.VISIBLE

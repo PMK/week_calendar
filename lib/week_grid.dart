@@ -915,14 +915,24 @@ String _formatTime(TimeOfDay time) {
 }
 
 String _fullDateLabel(DateTime date) =>
-    '${_fullDayName(date)}, ${longDateLabel(date, _calendarSystem)}';
+    '${_fullDayName(date)}, ${longDateLabel(date, _labelSystem)}';
 
 /// "Dec 19", or the date in Settings > Calendar type ("Sol 12", "Kis 9").
-String _shortDateLabel(DateTime date) => shortDateLabel(date, _calendarSystem);
+String _shortDateLabel(DateTime date) => shortDateLabel(date, _labelSystem);
 
 /// App-wide like [_weekRules]: set from the saved settings, read by date
 /// labels. Labeling only; see `calendar_systems.dart`.
 var _calendarSystem = CalendarSystem.gregorian;
+
+/// Settings > Year Day, used when [_calendarSystem] is 13-month fixed.
+var _fixed13Variant = _Fixed13Variant.internationalFixed;
+
+/// The calendar that labels dates: [_calendarSystem] with [_fixed13Variant].
+CalendarSystem get _labelSystem =>
+    _calendarSystem == CalendarSystem.fixed13 &&
+        _fixed13Variant == _Fixed13Variant.springEquinox
+    ? CalendarSystem.fixed13Equinox
+    : _calendarSystem;
 
 String _shortDayName(DateTime date) => _fullDayName(date).substring(0, 3);
 

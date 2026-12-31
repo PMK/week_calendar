@@ -1,6 +1,7 @@
 package com.pmk.week_calendar.widget
 
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
@@ -21,17 +22,30 @@ enum class CalendarSystem(val key: String, val label: String) {
     BANGLA("bangla", "Bangla"),
     GEEZ("geez", "Geʽez"),
     PANCHANGA("panchanga", "Panchanga"),
+
+    /** 13-month fixed with Year Day on the March equinox; picked for [FIXED_13] by the app's Year Day setting. */
+    FIXED_13_EQUINOX("fixed13Equinox", "Spring Equinox Calendar"),
     ;
+
+    val isFixed13: Boolean get() = this == FIXED_13 || this == FIXED_13_EQUINOX
 
     companion object {
         fun fromKey(key: String?): CalendarSystem? = entries.firstOrNull { it.key == key }
+
+        /** The Calendar type choices ([FIXED_13_EQUINOX] is a [FIXED_13] variant). */
+        val choices: List<CalendarSystem> get() = entries.filter { it != FIXED_13_EQUINOX }
+
+        /** [system] with the app's Year Day setting `fixed13Variant` applied. */
+        fun withFixed13Variant(system: CalendarSystem, variant: String?): CalendarSystem =
+            if (system == FIXED_13 && variant == "springEquinox") FIXED_13_EQUINOX else system
     }
 }
 
 /**
  * A day in a [CalendarSystem]. [month] counts from the calendar's first month;
  * [leap] marks a Chinese leap month or a Panchanga adhika month. 13-month fixed:
- * day 29 of month 6 is Leap Day, of month 13 Year Day. Panchanga: [day] is the
+ * day 29 of month 6 is Leap Day, of another month Year Day (month 13, or with the
+ * Spring Equinox variant the month it falls in). Panchanga: [day] is the
  * tithi at sunrise, 1-15 Shukla, 16-30 Krishna. Gregorian, Buddhist and Japanese
  * era keep the Gregorian year, month and day.
  */
@@ -49,7 +63,8 @@ object CalendarSystems {
         return when (system) {
             CalendarSystem.GREGORIAN, CalendarSystem.BUDDHIST, CalendarSystem.JAPANESE ->
                 SystemDate(year, month, day)
-            CalendarSystem.FIXED_13 -> fixedDate(year, rd)
+            CalendarSystem.FIXED_13 -> fixedDate(year, rd, springEquinox = false)
+            CalendarSystem.FIXED_13_EQUINOX -> fixedDate(year, rd, springEquinox = true)
             CalendarSystem.CHINESE -> chineseDate(rd + JDN_FROM_RD, year)
             CalendarSystem.HEBREW -> hebrewDate(rd, year)
             CalendarSystem.ISLAMIC -> islamicDate(rd)
@@ -63,7 +78,7 @@ object CalendarSystems {
 
     /** "Leap Day" / "Year Day" for the 13-month fixed days outside any month. */
     fun fixedSpecialDay(date: SystemDate, system: CalendarSystem): String? =
-        if (system == CalendarSystem.FIXED_13 && date.day == 29) {
+        if (system.isFixed13 && date.day == 29) {
             if (date.month == 6) "Leap Day" else "Year Day"
         } else {
             null
@@ -82,7 +97,7 @@ object CalendarSystems {
         val full = when (system) {
             CalendarSystem.GREGORIAN, CalendarSystem.BUDDHIST, CalendarSystem.JAPANESE ->
                 GREGORIAN_MONTHS[date.month - 1]
-            CalendarSystem.FIXED_13 -> FIXED_MONTHS[date.month - 1]
+            CalendarSystem.FIXED_13, CalendarSystem.FIXED_13_EQUINOX -> FIXED_MONTHS[date.month - 1]
             CalendarSystem.CHINESE -> return if (short) {
                 "${if (date.leap) "LM" else "M"}${date.month}"
             } else {
@@ -136,7 +151,8 @@ object CalendarSystems {
             CalendarSystem.BANGLA -> "$year BS"
             CalendarSystem.GEEZ -> "$year EC"
             CalendarSystem.PANCHANGA -> "VS $year"
-            CalendarSystem.GREGORIAN, CalendarSystem.FIXED_13, CalendarSystem.HEBREW -> "$year"
+            CalendarSystem.GREGORIAN, CalendarSystem.FIXED_13, CalendarSystem.FIXED_13_EQUINOX,
+            CalendarSystem.HEBREW -> "$year"
         }
     }
 
@@ -198,16 +214,72 @@ object CalendarSystems {
     )
 
     /**
-     * 13 months of 28 days. Leap Day (after June 28 in leap years) and Year Day
-     * (the last day) belong to no month: day 29 of month 6 and of month 13.
+     * 13 months of 28 days. Leap Day (after June 28 in leap years) and Year Day belong
+     * to no month: day 29 of month 6 and of the month Year Day follows. International
+     * Fixed Calendar: Year Day is the last day, after December 28. Spring Equinox
+     * Calendar: Year Day is the (UTC) day of the March equinox, between winter and
+     * spring, so later days read one day earlier.
      */
-    private fun fixedDate(year: Int, rd: Int): SystemDate {
-        val dayOfYear = rd - rd(year, 1, 1) + 1
+    private fun fixedDate(year: Int, rd: Int, springEquinox: Boolean): SystemDate {
+        val newYear = rd(year, 1, 1)
+        val dayOfYear = rd - newYear + 1
         val leap = isGregorianLeap(year)
-        if (leap && dayOfYear == 169) return SystemDate(year, 6, 29)
-        val day = if (leap && dayOfYear > 169) dayOfYear - 1 else dayOfYear
-        if (day == 365) return SystemDate(year, 13, 29)
+        val yearDay = if (springEquinox) marchEquinoxRd(year) - newYear + 1 else if (leap) 366 else 365
+        if (dayOfYear == yearDay) {
+            var before = yearDay - 1
+            if (leap && before >= 169) before--
+            return SystemDate(year, (before - 1) / 28 + 1, 29)
+        }
+        // Day 1-364 of the 13 months, and 169 for Leap Day in leap years.
+        var day = if (dayOfYear > yearDay) dayOfYear - 1 else dayOfYear
+        if (leap && day == 169) return SystemDate(year, 6, 29)
+        if (leap && day > 169) day--
         return SystemDate(year, (day - 1) / 28 + 1, (day - 1) % 28 + 1)
+    }
+
+    /** Periodic terms (A, B, C) of the equinox time (Meeus, Table 27.C). */
+    private val EQUINOX_TERMS = listOf(
+        Triple(485, 324.96, 1934.136), Triple(203, 337.23, 32964.467),
+        Triple(199, 342.08, 20.186), Triple(182, 27.85, 445267.112),
+        Triple(156, 73.14, 45036.886), Triple(136, 171.52, 22518.443),
+        Triple(77, 222.54, 65928.934), Triple(74, 296.72, 3034.906),
+        Triple(70, 243.58, 9037.513), Triple(58, 119.81, 33718.147),
+        Triple(52, 297.17, 150.678), Triple(50, 21.02, 2281.226),
+        Triple(45, 247.54, 29929.562), Triple(44, 325.15, 31555.956),
+        Triple(29, 60.93, 4443.417), Triple(18, 155.12, 67555.328),
+        Triple(17, 288.79, 4562.452), Triple(16, 198.04, 62894.029),
+        Triple(14, 199.76, 31436.921), Triple(12, 95.39, 14577.848),
+        Triple(12, 287.11, 31931.756), Triple(12, 320.81, 34777.259),
+        Triple(9, 227.73, 1222.114), Triple(8, 15.45, 16859.074),
+    )
+
+    /**
+     * R.D. of the UTC day of the March equinox of [year] (Meeus, chapter 27; within
+     * about a minute for 1000-3000).
+     */
+    // shortcut: the 1000-2000 polynomial also serves years before 1000, where the day
+    // can be off; add Meeus' -1000..1000 table if those years matter.
+    private fun marchEquinoxRd(year: Int): Int {
+        val jde0 = if (year >= 2000) {
+            val y = (year - 2000) / 1000.0
+            2451623.80984 + 365242.37404 * y + 0.05169 * y * y - 0.00411 * y * y * y -
+                0.00057 * y * y * y * y
+        } else {
+            val y = year / 1000.0
+            1721139.29189 + 365242.13740 * y + 0.06134 * y * y + 0.00111 * y * y * y -
+                0.00071 * y * y * y * y
+        }
+        val t = (jde0 - 2451545) / 36525
+        val w = (35999.373 * t - 2.47) * DEGREE
+        val dl = 1 + 0.0334 * cos(w) + 0.0007 * cos(2 * w)
+        val sum = EQUINOX_TERMS.sumOf { (a, b, c) -> a * cos((b + c * t) * DEGREE) }
+        // Terrestrial time to UT: Delta T in seconds (Espenak & Meeus 2005-2050, else
+        // the long-term parabola).
+        val dy = year - 2000.0
+        val u = (year - 1820) / 100.0
+        val deltaT = if (year in 2005..2050) 62.92 + 0.32217 * dy + 0.005589 * dy * dy else -20 + 32 * u * u
+        val jd = jde0 + 0.00001 * sum / dl - deltaT / 86400
+        return floor(jd + 0.5).toInt() - JDN_FROM_RD
     }
 
     // Chinese lunisolar: Ho Ngoc Duc's astronomical algorithm at UTC+8.

@@ -974,6 +974,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
         _textSize = settings.textSize;
         _margins = settings.margins;
         _calendarSystem = settings.calendarSystem;
+        _fixed13Variant = settings.fixed13Variant;
         _twoLineEventNames = settings.twoLineEventNames;
         _showNoteIcon = settings.showNoteIcon;
         _weekLayout = settings.weekLayout;
@@ -1161,6 +1162,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           textSize: _textSize,
           margins: _margins,
           calendarSystem: _calendarSystem,
+          fixed13Variant: _fixed13Variant,
           twoLineEventNames: _twoLineEventNames,
           showNoteIcon: _showNoteIcon,
           weekLayout: _weekLayout,
@@ -1194,6 +1196,7 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           weekStartDay: _weekStartDay,
           weekLayout: _weekLayout,
           calendarSystem: _calendarSystem,
+          fixed13Variant: _fixed13Variant,
           themePreference: _themePreference,
           textSize: _textSize,
           margins: _margins,
@@ -1251,6 +1254,12 @@ class _WeekCalendarPageState extends State<WeekCalendarPage>
           onCalendarSystemChanged: (calendarSystem) {
             setState(() {
               _calendarSystem = calendarSystem;
+            });
+            _saveSettings();
+          },
+          onFixed13VariantChanged: (variant) {
+            setState(() {
+              _fixed13Variant = variant;
             });
             _saveSettings();
           },
@@ -2654,6 +2663,10 @@ class _SettingsGateway {
         (system) => system.name == row['calendarSystem']?.toString(),
         orElse: () => CalendarSystem.gregorian,
       ),
+      fixed13Variant: _Fixed13Variant.values.firstWhere(
+        (variant) => variant.name == row['fixed13Variant']?.toString(),
+        orElse: () => _Fixed13Variant.internationalFixed,
+      ),
       twoLineEventNames: row['twoLineEventNames'] == true,
       showNoteIcon: row['showNoteIcon'] == true,
       showWeekNumberInIcon: row['showWeekNumberInIcon'] == true,
@@ -2702,6 +2715,7 @@ class _SettingsGateway {
       'weekLayout': settings.weekLayout.name,
       'margins': settings.margins.name,
       'calendarSystem': settings.calendarSystem.name,
+      'fixed13Variant': settings.fixed13Variant.name,
       'twoLineEventNames': settings.twoLineEventNames,
       'showNoteIcon': settings.showNoteIcon,
       'showWeekNumberInIcon': settings.showWeekNumberInIcon,
@@ -2750,6 +2764,7 @@ class _SavedSettings {
     this.weekLayout = _WeekLayout.columns,
     this.margins = _Margins.normal,
     this.calendarSystem = CalendarSystem.gregorian,
+    this.fixed13Variant = _Fixed13Variant.internationalFixed,
     this.twoLineEventNames = false,
     this.showNoteIcon = false,
     this.showWeekNumberInIcon = false,
@@ -2768,6 +2783,7 @@ class _SavedSettings {
   final _WeekLayout weekLayout;
   final _Margins margins;
   final CalendarSystem calendarSystem;
+  final _Fixed13Variant fixed13Variant;
   final bool twoLineEventNames;
   final bool showNoteIcon;
   final bool showWeekNumberInIcon;

@@ -21,16 +21,27 @@ enum CalendarSystem {
   japanese('Japanese era'),
   bangla('Bangla'),
   geez('Geʽez'),
-  panchanga('Panchanga');
+  panchanga('Panchanga'),
+
+  /// 13-month fixed with Year Day on the March equinox. Not in the Calendar
+  /// type list: Settings > Year Day picks it for [fixed13].
+  fixed13Equinox('Spring Equinox Calendar');
 
   const CalendarSystem(this.label);
 
   final String label;
+
+  /// The Calendar type choices ([fixed13Equinox] is a [fixed13] variant).
+  static List<CalendarSystem> get choices =>
+      values.where((system) => system != fixed13Equinox).toList();
+
+  bool get isFixed13 => this == fixed13 || this == fixed13Equinox;
 }
 
 /// A day in a [CalendarSystem]. [month] counts from the calendar's first
 /// month. [leap] marks a Chinese leap month or a Panchanga adhika month.
-/// 13-month fixed: day 29 of month 6 is Leap Day, of month 13 Year Day.
+/// 13-month fixed: day 29 of month 6 is Leap Day, of another month Year Day
+/// (month 13, or with the Spring Equinox variant the month it falls in).
 /// Panchanga: [day] is the tithi at sunrise, 1-15 Shukla, 16-30 Krishna.
 /// Gregorian, Buddhist and Japanese era keep the Gregorian year, month, day.
 typedef SystemDate = ({int year, int month, int day, bool leap});
@@ -63,7 +74,7 @@ String monthTitle(DateTime date, CalendarSystem system) {
 /// Panchanga tithi "S10" / "K3".
 String dayNumberLabel(DateTime date, CalendarSystem system) {
   final day = systemDateOf(date, system);
-  if (system == CalendarSystem.fixed13 && day.day == 29) {
+  if (system.isFixed13 && day.day == 29) {
     return day.month == 6 ? 'LD' : 'YD';
   }
   return _dayLabel(day, system, short: true);
@@ -126,7 +137,8 @@ SystemDate systemDateOf(DateTime date, CalendarSystem system) {
     CalendarSystem.gregorian ||
     CalendarSystem.buddhist ||
     CalendarSystem.japanese => (year: y, month: m, day: d, leap: false),
-    CalendarSystem.fixed13 => _fixedDate(y, rd),
+    CalendarSystem.fixed13 => _fixedDate(y, rd, springEquinox: false),
+    CalendarSystem.fixed13Equinox => _fixedDate(y, rd, springEquinox: true),
     CalendarSystem.chinese => _chineseDate(rd + _jdnFromRd, y),
     CalendarSystem.hebrew => _hebrewDate(rd, y),
     CalendarSystem.islamic => _islamicDate(rd),
@@ -162,7 +174,7 @@ SystemDate _walkMonths(int year, int dayOfYear, List<int> lengths) {
 }
 
 String? _fixedSpecialDay(SystemDate date, CalendarSystem system) =>
-    system == CalendarSystem.fixed13 && date.day == 29
+    system.isFixed13 && date.day == 29
     ? (date.month == 6 ? 'Leap Day' : 'Year Day')
     : null;
 
@@ -189,7 +201,8 @@ String _monthName(
     CalendarSystem.gregorian ||
     CalendarSystem.buddhist ||
     CalendarSystem.japanese => _gregorianMonths[date.month - 1],
-    CalendarSystem.fixed13 => _fixedMonths[date.month - 1],
+    CalendarSystem.fixed13 ||
+    CalendarSystem.fixed13Equinox => _fixedMonths[date.month - 1],
     CalendarSystem.chinese =>
       short
           ? '${date.leap ? 'LM' : 'M'}${date.month}'
@@ -255,6 +268,7 @@ String _yearLabel(SystemDate date, CalendarSystem system) {
       return 'VS $year';
     case CalendarSystem.gregorian ||
         CalendarSystem.fixed13 ||
+        CalendarSystem.fixed13Equinox ||
         CalendarSystem.hebrew:
       return '$year';
   }
@@ -294,21 +308,102 @@ const _fixedMonths = [
 ];
 
 /// 13 months of 28 days. Leap Day (after June 28 in leap years) and Year Day
-/// (the last day) belong to no month: day 29 of month 6 and of month 13.
-SystemDate _fixedDate(int year, int rd) {
-  final dayOfYear = rd - _rd(year, 1, 1) + 1;
+/// belong to no month: day 29 of month 6 and of the month Year Day follows.
+/// International Fixed Calendar: Year Day is the last day, after December 28.
+/// Spring Equinox Calendar: Year Day is the (UTC) day of the March equinox,
+/// between winter and spring, so later days read one day earlier.
+SystemDate _fixedDate(int year, int rd, {required bool springEquinox}) {
+  final newYear = _rd(year, 1, 1);
+  final dayOfYear = rd - newYear + 1;
   final leap = _isGregorianLeap(year);
-  if (leap && dayOfYear == 169) {
+  final yearDay = springEquinox
+      ? _marchEquinoxRd(year) - newYear + 1
+      : (leap ? 366 : 365);
+  if (dayOfYear == yearDay) {
+    var before = yearDay - 1;
+    if (leap && before >= 169) before--;
+    return (year: year, month: (before - 1) ~/ 28 + 1, day: 29, leap: false);
+  }
+  // Day 1-364 of the 13 months, and 169 for Leap Day in leap years.
+  var day = dayOfYear > yearDay ? dayOfYear - 1 : dayOfYear;
+  if (leap && day == 169) {
     return (year: year, month: 6, day: 29, leap: false);
   }
-  final day = leap && dayOfYear > 169 ? dayOfYear - 1 : dayOfYear;
-  if (day == 365) return (year: year, month: 13, day: 29, leap: false);
+  if (leap && day > 169) day--;
   return (
     year: year,
     month: (day - 1) ~/ 28 + 1,
     day: (day - 1) % 28 + 1,
     leap: false,
   );
+}
+
+/// Periodic terms (A, B, C) of the equinox time (Meeus, Table 27.C).
+const _equinoxTerms = [
+  (485, 324.96, 1934.136),
+  (203, 337.23, 32964.467),
+  (199, 342.08, 20.186),
+  (182, 27.85, 445267.112),
+  (156, 73.14, 45036.886),
+  (136, 171.52, 22518.443),
+  (77, 222.54, 65928.934),
+  (74, 296.72, 3034.906),
+  (70, 243.58, 9037.513),
+  (58, 119.81, 33718.147),
+  (52, 297.17, 150.678),
+  (50, 21.02, 2281.226),
+  (45, 247.54, 29929.562),
+  (44, 325.15, 31555.956),
+  (29, 60.93, 4443.417),
+  (18, 155.12, 67555.328),
+  (17, 288.79, 4562.452),
+  (16, 198.04, 62894.029),
+  (14, 199.76, 31436.921),
+  (12, 95.39, 14577.848),
+  (12, 287.11, 31931.756),
+  (12, 320.81, 34777.259),
+  (9, 227.73, 1222.114),
+  (8, 15.45, 16859.074),
+];
+
+/// R.D. of the UTC day of the March equinox of [year] (Meeus, chapter 27;
+/// within about a minute for 1000-3000).
+// shortcut: the 1000-2000 polynomial also serves years before 1000, where
+// the day can be off; add Meeus' -1000..1000 table if those years matter.
+int _marchEquinoxRd(int year) {
+  final double jde0;
+  if (year >= 2000) {
+    final y = (year - 2000) / 1000;
+    jde0 =
+        2451623.80984 +
+        365242.37404 * y +
+        0.05169 * y * y -
+        0.00411 * y * y * y -
+        0.00057 * y * y * y * y;
+  } else {
+    final y = year / 1000;
+    jde0 =
+        1721139.29189 +
+        365242.13740 * y +
+        0.06134 * y * y +
+        0.00111 * y * y * y -
+        0.00071 * y * y * y * y;
+  }
+  final t = (jde0 - 2451545) / 36525;
+  final w = (35999.373 * t - 2.47) * _degree;
+  final dl = 1 + 0.0334 * math.cos(w) + 0.0007 * math.cos(2 * w);
+  var sum = 0.0;
+  for (final (a, b, c) in _equinoxTerms) {
+    sum += a * math.cos((b + c * t) * _degree);
+  }
+  // Terrestrial time to UT: Delta T in seconds (Espenak & Meeus 2005-2050,
+  // else the long-term parabola).
+  final dy = year - 2000.0, u = (year - 1820) / 100;
+  final deltaT = year >= 2005 && year <= 2050
+      ? 62.92 + 0.32217 * dy + 0.005589 * dy * dy
+      : -20 + 32 * u * u;
+  final jd = jde0 + 0.00001 * sum / dl - deltaT / 86400;
+  return (jd + 0.5).floor() - _jdnFromRd;
 }
 
 // Chinese lunisolar: Ho Ngoc Duc's astronomical algorithm at UTC+8.

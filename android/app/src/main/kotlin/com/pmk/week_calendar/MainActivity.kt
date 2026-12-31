@@ -175,6 +175,7 @@ class MainActivity : FlutterActivity() {
             "weekLayout" to preferences.getString("weekLayout", null),
             "margins" to preferences.getString("margins", null),
             "calendarSystem" to preferences.getString("calendarSystem", null),
+            "fixed13Variant" to preferences.getString("fixed13Variant", null),
             "twoLineEventNames" to preferences.getBoolean("twoLineEventNames", false),
             "showNoteIcon" to preferences.getBoolean("showNoteIcon", false),
             "showWeekNumberInIcon" to preferences.getBoolean("showWeekNumberInIcon", false),
@@ -222,6 +223,7 @@ class MainActivity : FlutterActivity() {
             .putString("weekLayout", arguments["weekLayout"]?.toString())
             .putString("margins", arguments["margins"]?.toString())
             .putString("calendarSystem", arguments["calendarSystem"]?.toString())
+            .putString("fixed13Variant", arguments["fixed13Variant"]?.toString())
             .putBoolean("twoLineEventNames", arguments["twoLineEventNames"] == true)
             .putBoolean("showNoteIcon", arguments["showNoteIcon"] == true)
             .putBoolean("showWeekNumberInIcon", arguments["showWeekNumberInIcon"] == true)

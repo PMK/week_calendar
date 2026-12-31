@@ -7,6 +7,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.weekStartDay,
     required this.weekLayout,
     required this.calendarSystem,
+    required this.fixed13Variant,
     required this.themePreference,
     required this.textSize,
     required this.margins,
@@ -25,6 +26,7 @@ class _SettingsSideSheet extends StatefulWidget {
     required this.onWeekStartDayChanged,
     required this.onWeekLayoutChanged,
     required this.onCalendarSystemChanged,
+    required this.onFixed13VariantChanged,
     required this.onThemePreferenceChanged,
     required this.onTextSizeChanged,
     required this.onMarginsChanged,
@@ -43,6 +45,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final _WeekStartDay weekStartDay;
   final _WeekLayout weekLayout;
   final CalendarSystem calendarSystem;
+  final _Fixed13Variant fixed13Variant;
   final _ThemePreference themePreference;
   final _TextSize textSize;
   final _Margins margins;
@@ -61,6 +64,7 @@ class _SettingsSideSheet extends StatefulWidget {
   final ValueChanged<_WeekStartDay> onWeekStartDayChanged;
   final ValueChanged<_WeekLayout> onWeekLayoutChanged;
   final ValueChanged<CalendarSystem> onCalendarSystemChanged;
+  final ValueChanged<_Fixed13Variant> onFixed13VariantChanged;
   final ValueChanged<_ThemePreference> onThemePreferenceChanged;
   final ValueChanged<_TextSize> onTextSizeChanged;
   final ValueChanged<_Margins> onMarginsChanged;
@@ -84,6 +88,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
   late _WeekStartDay _weekStartDay;
   late _WeekLayout _weekLayout;
   late CalendarSystem _calendarSystem;
+  late _Fixed13Variant _fixed13Variant;
   late _ThemePreference _themePreference;
   late _TextSize _textSize;
   late _Margins _margins;
@@ -114,6 +119,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
     _weekStartDay = widget.weekStartDay;
     _weekLayout = widget.weekLayout;
     _calendarSystem = widget.calendarSystem;
+    _fixed13Variant = widget.fixed13Variant;
     _themePreference = widget.themePreference;
     _textSize = widget.textSize;
     _margins = widget.margins;
@@ -451,7 +457,7 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                     underline: const SizedBox.shrink(),
                                     items: [
                                       for (final system
-                                          in CalendarSystem.values)
+                                          in CalendarSystem.choices)
                                         DropdownMenuItem(
                                           value: system,
                                           child: Text(system.label),
@@ -469,6 +475,24 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
                                     },
                                   ),
                                 ),
+                                if (_calendarSystem == CalendarSystem.fixed13)
+                                  ListTile(
+                                    key: const ValueKey(
+                                      'settings-year-day-item',
+                                    ),
+                                    leading: const Icon(
+                                      Icons.wb_sunny_outlined,
+                                    ),
+                                    title: const Text('Year Day'),
+                                    subtitle: Text(
+                                      _fixed13Variant.label,
+                                      key: const ValueKey(
+                                        'settings-year-day-subtitle',
+                                      ),
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: _showFixed13VariantDialog,
+                                  ),
                                 ListTile(
                                   key: const ValueKey(
                                     'settings-week-layout-item',
@@ -854,6 +878,49 @@ class _SettingsSideSheetState extends State<_SettingsSideSheet>
       _weekStartDay = weekStartDay;
     });
     widget.onWeekStartDayChanged(weekStartDay);
+  }
+
+  Future<void> _showFixed13VariantDialog() async {
+    final variant = await showDialog<_Fixed13Variant>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Year Day'),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          content: RadioGroup<_Fixed13Variant>(
+            groupValue: _fixed13Variant,
+            onChanged: (value) => Navigator.of(context).pop(value),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final variant in _Fixed13Variant.values)
+                  RadioListTile<_Fixed13Variant>(
+                    key: ValueKey('year-day-${variant.name}-option'),
+                    value: variant,
+                    title: Text(variant.label),
+                    subtitle: Text(variant.description),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (variant == null || variant == _fixed13Variant) {
+      return;
+    }
+
+    setState(() {
+      _fixed13Variant = variant;
+    });
+    widget.onFixed13VariantChanged(variant);
   }
 
   Future<void> _showWeekLayoutDialog() async {
@@ -1908,6 +1975,24 @@ enum _WeekLayout {
   rows('Rows', 'One full-width row per day');
 
   const _WeekLayout(this.label, this.description);
+
+  final String label;
+  final String description;
+}
+
+/// Settings > Year Day (13-month fixed only): where Year Day, the day outside
+/// any month, sits. Persisted as `fixed13Variant`.
+enum _Fixed13Variant {
+  internationalFixed(
+    'International Fixed Calendar',
+    'Year Day after December 28, on Gregorian December 31',
+  ),
+  springEquinox(
+    'Spring Equinox Calendar',
+    'Year Day on the March equinox (March 19-21), between winter and spring',
+  );
+
+  const _Fixed13Variant(this.label, this.description);
 
   final String label;
   final String description;

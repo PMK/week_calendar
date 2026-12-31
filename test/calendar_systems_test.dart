@@ -9,6 +9,27 @@ void main() {
     (CalendarSystem.gregorian, '2026-12-19', 'Dec 19', 'December 19, 2026'),
     (CalendarSystem.fixed13, '2026-12-19', 'Dec 17', 'December 17, 2026'),
     (CalendarSystem.fixed13, '2028-06-17', 'Leap Day', 'Leap Day, 2028'),
+    // Spring Equinox: Year Day on the UTC day of the March equinox (2026-03-20
+    // 14:46, 2044-03-19 23:20, 2007-03-21 00:07 UTC); later days read one
+    // day earlier than in the International Fixed Calendar.
+    (CalendarSystem.fixed13Equinox, '2026-03-19', 'Mar 22', 'March 22, 2026'),
+    (CalendarSystem.fixed13Equinox, '2026-03-20', 'Year Day', 'Year Day, 2026'),
+    (CalendarSystem.fixed13Equinox, '2026-03-21', 'Mar 23', 'March 23, 2026'),
+    (
+      CalendarSystem.fixed13Equinox,
+      '2026-12-19',
+      'Dec 16',
+      'December 16, 2026',
+    ),
+    (
+      CalendarSystem.fixed13Equinox,
+      '2026-12-31',
+      'Dec 28',
+      'December 28, 2026',
+    ),
+    (CalendarSystem.fixed13Equinox, '2028-06-18', 'Leap Day', 'Leap Day, 2028'),
+    (CalendarSystem.fixed13Equinox, '2044-03-19', 'Year Day', 'Year Day, 2044'),
+    (CalendarSystem.fixed13Equinox, '2007-03-21', 'Year Day', 'Year Day, 2007'),
     (
       CalendarSystem.chinese,
       '2026-12-19',
@@ -80,6 +101,38 @@ void main() {
     });
   }
 
+  test('Spring Equinox has one Year Day each year, on March 19-21', () {
+    for (var year = 1900; year <= 2100; year++) {
+      final yearDays = <DateTime>[];
+      final labels = <String>{};
+      for (
+        var day = DateTime.utc(year);
+        day.year == year;
+        day = day.add(const Duration(days: 1))
+      ) {
+        final label = longDateLabel(day, CalendarSystem.fixed13Equinox);
+        expect(labels.add(label), isTrue, reason: '$label twice in $year');
+        if (label.startsWith('Year Day')) yearDays.add(day);
+      }
+      expect(yearDays, hasLength(1), reason: '$year');
+      expect(yearDays.single.month, 3, reason: '$year');
+      expect(yearDays.single.day, inInclusiveRange(19, 21), reason: '$year');
+      expect(
+        shortDateLabel(DateTime(year, 12, 31), CalendarSystem.fixed13Equinox),
+        'Dec 28',
+      );
+    }
+  });
+
+  test('the Year Day variant is not a separate Calendar type choice', () {
+    expect(
+      CalendarSystem.choices,
+      isNot(contains(CalendarSystem.fixed13Equinox)),
+    );
+    expect(CalendarSystem.choices, contains(CalendarSystem.fixed13));
+    expect(CalendarSystem.fixed13Equinox.isFixed13, isTrue);
+  });
+
   test('month starts, steps and titles follow each calendar', () {
     const fixed = CalendarSystem.fixed13;
     // Fixed December (month 13) runs Dec 3 to Year Day, Dec 31.
@@ -92,6 +145,20 @@ void main() {
     expect(monthStartOf(DateTime(2028, 6, 17), fixed), DateTime(2028, 5, 20));
     expect(addMonths(DateTime(2028, 5, 20), 1, fixed), DateTime(2028, 6, 18));
     expect(dayNumberLabel(DateTime(2028, 6, 17), fixed), 'LD');
+
+    // Spring Equinox: Year Day sits in March, which then has 29 days
+    // (Feb 26 to Mar 26, 2026), and December ends on Dec 31.
+    const equinox = CalendarSystem.fixed13Equinox;
+    expect(monthStartOf(DateTime(2026, 3, 20), equinox), DateTime(2026, 2, 26));
+    expect(monthTitle(DateTime(2026, 3, 20), equinox), 'March 2026');
+    expect(dayNumberLabel(DateTime(2026, 3, 20), equinox), 'YD');
+    expect(addMonths(DateTime(2026, 2, 26), 1, equinox), DateTime(2026, 3, 27));
+    expect(
+      monthStartOf(DateTime(2026, 12, 31), equinox),
+      DateTime(2026, 12, 4),
+    );
+    expect(addMonths(DateTime(2026, 12, 4), 1, equinox), DateTime(2027));
+    expect(dayNumberLabel(DateTime(2028, 6, 18), equinox), 'LD');
 
     const hebrew = CalendarSystem.hebrew;
     expect(

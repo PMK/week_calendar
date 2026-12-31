@@ -86,7 +86,7 @@ object WidgetLogic {
     fun dayNumberLabel(key: Int, system: CalendarSystem): String {
         val date = systemDate(key, system)
         return when {
-            system == CalendarSystem.FIXED_13 && date.day == 29 -> if (date.month == 6) "LD" else "YD"
+            system.isFixed13 && date.day == 29 -> if (date.month == 6) "LD" else "YD"
             else -> CalendarSystems.dayLabel(date, system, short = true)
         }
     }

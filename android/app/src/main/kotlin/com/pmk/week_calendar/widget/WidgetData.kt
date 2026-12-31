@@ -112,14 +112,17 @@ object WidgetPrefs {
     fun calendarSystemOverride(context: Context, widgetId: Int): CalendarSystem? =
         CalendarSystem.fromKey(prefs(context).getString("calendar_system_$widgetId", null))
 
-    /** The calendar type a widget labels dates with: its override, else the app's. */
-    fun calendarSystem(context: Context, widgetId: Int): CalendarSystem =
-        calendarSystemOverride(context, widgetId)
-            ?: CalendarSystem.fromKey(
-                context.getSharedPreferences(LauncherIconManager.settingsName, Context.MODE_PRIVATE)
-                    .getString("calendarSystem", null),
-            )
+    /**
+     * The calendar type a widget labels dates with: its override, else the app's;
+     * 13-month fixed follows the app's Year Day setting either way.
+     */
+    fun calendarSystem(context: Context, widgetId: Int): CalendarSystem {
+        val app = context.getSharedPreferences(LauncherIconManager.settingsName, Context.MODE_PRIVATE)
+        val system = calendarSystemOverride(context, widgetId)
+            ?: CalendarSystem.fromKey(app.getString("calendarSystem", null))
             ?: CalendarSystem.GREGORIAN
+        return CalendarSystem.withFixed13Variant(system, app.getString("fixed13Variant", null))
+    }
 
     fun mode(context: Context, widgetId: Int): CalendarMode =
         CalendarMode.entries.firstOrNull { it.name == prefs(context).getString("mode_$widgetId", null) }

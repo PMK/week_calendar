@@ -31,7 +31,7 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
   @override
   void initState() {
     super.initState();
-    _baseMonth = monthStartOf(widget.initialMonth, _calendarSystem);
+    _baseMonth = monthStartOf(widget.initialMonth, _labelSystem);
     _monthStarts[_initialPage] = _baseMonth;
     _visibleMonth = _baseMonth;
     _selectedWeekStart = _startOfWeekFor(
@@ -72,7 +72,7 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
                 ),
                 Expanded(
                   child: Text(
-                    monthTitle(_visibleMonth, _calendarSystem),
+                    monthTitle(_visibleMonth, _labelSystem),
                     key: const ValueKey('week-picker-month-title'),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -147,7 +147,7 @@ class _WeekPickerDialogState extends State<_WeekPickerDialog> {
     final cached = _monthStarts[page];
     if (cached != null) return cached;
     final step = page > _initialPage ? 1 : -1;
-    final month = addMonths(_monthAt(page - step), step, _calendarSystem);
+    final month = addMonths(_monthAt(page - step), step, _labelSystem);
     _monthStarts[page] = month;
     return month;
   }
@@ -329,8 +329,7 @@ class _WeekPickerDay extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isToday = _isSameDay(day, today);
     final isInVisibleMonth =
-        monthKeyOf(day, _calendarSystem) ==
-        monthKeyOf(visibleMonth, _calendarSystem);
+        monthKeyOf(day, _labelSystem) == monthKeyOf(visibleMonth, _labelSystem);
 
     return Center(
       child: Container(
@@ -346,7 +345,7 @@ class _WeekPickerDay extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            dayNumberLabel(day, _calendarSystem),
+            dayNumberLabel(day, _labelSystem),
             maxLines: 1,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: isToday

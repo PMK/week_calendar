@@ -342,6 +342,37 @@ class WidgetLogicTest {
     }
 
     @Test
+    fun springEquinoxCalendarDates() {
+        val equinox = CalendarSystem.FIXED_13_EQUINOX
+        // 2026: Year Day on Mar 20 (equinox 14:46 UTC) inside fixed March.
+        assertEquals(SystemDate(2026, 3, 22), WidgetLogic.systemDate(20260319, equinox))
+        assertEquals("YD", WidgetLogic.dayNumberLabel(20260320, equinox))
+        assertEquals(WidgetLogic.monthKey(20260226, equinox), WidgetLogic.monthKey(20260320, equinox))
+        assertEquals(SystemDate(2026, 3, 23), WidgetLogic.systemDate(20260321, equinox))
+        assertEquals(SystemDate(2026, 13, 28), WidgetLogic.systemDate(20261231, equinox))
+        // Leap year: Leap Day moves to June 18, Dec 31 is still December 28.
+        assertEquals(SystemDate(2028, 6, 28), WidgetLogic.systemDate(20280617, equinox))
+        assertEquals("LD", WidgetLogic.dayNumberLabel(20280618, equinox))
+        assertEquals(SystemDate(2028, 13, 28), WidgetLogic.systemDate(20281231, equinox))
+        // One Year Day each year, always on March 19-21.
+        for (year in 1900..2100) {
+            val yearDays = (319..321).filter { WidgetLogic.dayNumberLabel(year * 10000 + 300 + it % 100, equinox) == "YD" }
+            assertEquals(1, yearDays.size, "$year")
+        }
+    }
+
+    @Test
+    fun yearDayVariantFollowsTheAppSetting() {
+        val fixed = CalendarSystem.FIXED_13
+        assertEquals(CalendarSystem.FIXED_13_EQUINOX, CalendarSystem.withFixed13Variant(fixed, "springEquinox"))
+        assertEquals(fixed, CalendarSystem.withFixed13Variant(fixed, "internationalFixed"))
+        assertEquals(fixed, CalendarSystem.withFixed13Variant(fixed, null))
+        assertEquals(CalendarSystem.HEBREW, CalendarSystem.withFixed13Variant(CalendarSystem.HEBREW, "springEquinox"))
+        assertEquals(false, CalendarSystem.FIXED_13_EQUINOX in CalendarSystem.choices)
+        assertEquals(CalendarSystem.FIXED_13_EQUINOX, CalendarSystem.fromKey("fixed13Equinox"))
+    }
+
+    @Test
     fun fixedCalendarMonthWidget() {
         val fixed = CalendarSystem.FIXED_13
         val saturday = at(2026, 12, 19, 10)
@@ -365,6 +396,14 @@ class WidgetLogicTest {
             Triple(CalendarSystem.GREGORIAN, "2026-12-19", "Dec 19" to "December 19, 2026"),
             Triple(CalendarSystem.FIXED_13, "2026-12-19", "Dec 17" to "December 17, 2026"),
             Triple(CalendarSystem.FIXED_13, "2028-06-17", "Leap Day" to "Leap Day, 2028"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2026-03-19", "Mar 22" to "March 22, 2026"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2026-03-20", "Year Day" to "Year Day, 2026"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2026-03-21", "Mar 23" to "March 23, 2026"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2026-12-19", "Dec 16" to "December 16, 2026"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2026-12-31", "Dec 28" to "December 28, 2026"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2028-06-18", "Leap Day" to "Leap Day, 2028"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2044-03-19", "Year Day" to "Year Day, 2044"),
+            Triple(CalendarSystem.FIXED_13_EQUINOX, "2007-03-21", "Year Day" to "Year Day, 2007"),
             Triple(CalendarSystem.CHINESE, "2026-12-19", "M11 11" to "Month 11 Day 11, Bing-wu (Horse)"),
             Triple(CalendarSystem.CHINESE, "2026-02-17", "M1 1" to "Month 1 Day 1, Bing-wu (Horse)"),
             Triple(CalendarSystem.CHINESE, "2023-03-22", "LM2 1" to "Leap Month 2 Day 1, Gui-mao (Rabbit)"),

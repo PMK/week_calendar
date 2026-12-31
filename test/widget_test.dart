@@ -3058,6 +3058,90 @@ void main() {
     expect(pickerDay(nextMonth, '1'), findsOneWidget);
   });
 
+  testWidgets('Year Day setting only shows for the 13-month calendar', (
+    WidgetTester tester,
+  ) async {
+    final savedSettings = <Map<dynamic, dynamic>>[];
+    final defaultHandler = _defaultCalendarHandler();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(calendarChannel, (call) async {
+          if (call.method == 'saveAppSettings') {
+            savedSettings.add(call.arguments as Map<dynamic, dynamic>);
+          }
+          return defaultHandler(call);
+        });
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    final yearDayItem = find.byKey(const ValueKey('settings-year-day-item'));
+    expect(yearDayItem, findsNothing);
+
+    Future<void> pickCalendarType(String label) async {
+      await tester.tap(
+        find.byKey(const ValueKey('settings-calendar-type-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await pickCalendarType('13-month fixed');
+    // The variant is not its own Calendar type.
+    expect(find.text('Spring Equinox Calendar'), findsNothing);
+    expect(yearDayItem, findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('settings-year-day-subtitle')),
+          )
+          .data,
+      'International Fixed Calendar',
+    );
+
+    await tester.tap(yearDayItem);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('year-day-springEquinox-option')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('settings-year-day-subtitle')),
+          )
+          .data,
+      'Spring Equinox Calendar',
+    );
+    expect(savedSettings.last['calendarSystem'], 'fixed13');
+    expect(savedSettings.last['fixed13Variant'], 'springEquinox');
+
+    await tester.tap(find.byTooltip('Close settings'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+    for (var i = 0; i < 7; i++) {
+      final day = DateTime(monday.year, monday.month, monday.day + i);
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('day-cell-heading-${day.weekday}')),
+          matching: find.text(
+            shortDateLabel(day, CalendarSystem.fixed13Equinox),
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    // Other calendar types hide the setting but keep the choice.
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await pickCalendarType('Gregorian');
+    expect(yearDayItem, findsNothing);
+    expect(savedSettings.last['fixed13Variant'], 'springEquinox');
+  });
+
   testWidgets('margins, 2-line event names and note icon settings', (
     WidgetTester tester,
   ) async {
